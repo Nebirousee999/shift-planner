@@ -38,6 +38,12 @@ function enterRealAccount(email: string, wasGuest: boolean) {
   localStorage.removeItem("isGuest");
   localStorage.removeItem("guestEmailAttached");
   localStorage.removeItem("activeLocationId");
+  localStorage.removeItem("guest_db");
+  localStorage.removeItem("guest_db_version");
+  localStorage.removeItem("guest_workspace");
+  localStorage.removeItem("guest_shifts");
+  localStorage.removeItem("logged_out");
+  
   if (wasGuest) {
     localStorage.setItem("guest_migrated", "true");
     localStorage.setItem("migrated_email", email);
@@ -115,14 +121,17 @@ export const useAuth = create<AuthState>((set) => ({
   logout: () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
-    localStorage.removeItem("support_session_token"); // Очищаем сессию чата
+    localStorage.removeItem("isGuest");
+    localStorage.removeItem("activeLocationId");
+    localStorage.removeItem("guest_db");
+    localStorage.removeItem("guest_db_version");
+    localStorage.removeItem("guest_workspace");
+    localStorage.removeItem("guest_shifts");
     localStorage.removeItem("guestEmailAttached");
-    // ВАЖНО: guest_migrated НЕ удаляем. Именно благодаря этому флагу
-    // после выхода из профиля при клике на "Попробовать" появится развилка.
-    localStorage.setItem("isGuest", "true");
+    // Ставим метку, что пользователь именно ВЫШЕЛ (для показа модалки в демо)
+    localStorage.setItem("logged_out", "true");
 
-    // Сбрасываем кэш организации и пользователей, чтобы при следующем входе
-    // виджеты и таблицы не показывали данные предыдущего аккаунта
+    localStorage.removeItem("support_session_token");
     resetOrganizationStore();
     import("./users").then(({ useUsers }) => {
       useUsers.setState({ items: [] });

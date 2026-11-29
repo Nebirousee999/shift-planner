@@ -75,41 +75,53 @@ export default function BlogArticlePage() {
     const handleRegisterClick = async (source: string, target: string = "/demo/dashboard") => {
     trackEvent("CTA_click", { source });
 
+    if (localStorage.getItem("logged_out") === "true") {
+      // Пользователь только что вышел из аккаунта — не гостим молча,
+      // пусть GuestApp покажет модалку регистрации
+      window.location.href = target;
+      return;
+    }
+
     const isGuest = localStorage.getItem("isGuest") === "true";
     const isRealUser = !!localStorage.getItem("token") && !isGuest;
     const hasGuestData = !!localStorage.getItem("guest_db") || !!localStorage.getItem("guest_workspace");
+    const isMigrated = localStorage.getItem("guest_migrated") === "true";
 
-    // 0. Реальный пользователь — просто редирект
+    // 0. Реальный пользователь — просто показываем реальное приложение
     if (isRealUser) {
       window.location.href = target.startsWith("/demo") ? (target.replace("/demo", "") || "/dashboard") : target;
       return;
     }
 
-    // 1. Уже в гостевом режиме с данными — продолжаем без сброса
-    if (isGuest && hasGuestData) {
-      window.location.href = target.startsWith("/demo") ? (target.replace("/demo", "") || "/dashboard") : target;
+    // 1. Если пользователь уже регистрировался из демо, отправляем его в /demo, 
+    // чтобы GuestApp показал экран "Вы уже работали в аккаунте"
+    if (isMigrated) {
+      localStorage.setItem("isGuest", "true");
+      localStorage.setItem("token", "guest-mock");
+      localStorage.setItem("user", JSON.stringify({ id: "guest", name: "Гость", role: "OWNER", orgId: "guest-org" }));
+      window.location.href = target;
       return;
     }
 
-    // 2. Новый пользователь — создаём гостевую сессию
-    try {
-      const { data } = await api.post("/auth/guest-seed");
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
-      localStorage.setItem("isGuest", "true");
-      
-      localStorage.removeItem("activeLocationId");
-      localStorage.removeItem("guest_workspace");
-      localStorage.removeItem("guest_db");
-      localStorage.removeItem("guest_db_version");
-      localStorage.removeItem("guest_shifts");
-      localStorage.removeItem("guestEmailAttached");
-
-      window.location.href = target.startsWith("/demo") ? (target.replace("/demo", "") || "/dashboard") : target;
-    } catch (e) {
-      console.error("Ошибка создания гостевой сессии:", e);
-      navigate("/login?mode=register");
+    // 2. Уже в гостевом режиме с данными — продолжаем без сброса
+    if (isGuest && hasGuestData) {
+      window.location.href = target;
+      return;
     }
+
+    // 3. Новый пользователь — создаём гостевую сессию ЛОКАЛЬНО (без сервера)
+    localStorage.setItem("token", "guest-mock");
+    localStorage.setItem("user", JSON.stringify({ id: "guest", name: "Гость", role: "OWNER", orgId: "guest-org" }));
+    localStorage.setItem("isGuest", "true");
+    
+    localStorage.removeItem("activeLocationId");
+    localStorage.removeItem("guest_workspace");
+    localStorage.removeItem("guest_db");
+    localStorage.removeItem("guest_db_version");
+    localStorage.removeItem("guest_shifts");
+    localStorage.removeItem("guestEmailAttached");
+
+    window.location.href = target;
   };
 
     const renderContent = () => {

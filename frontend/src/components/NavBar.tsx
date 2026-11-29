@@ -280,13 +280,18 @@ export default function NavBar() {
         setLoginError(true);
         return;
       }
-      localStorage.setItem("guestEmailAttached", "true");
-      localStorage.setItem("isGuest", "false");
-      localStorage.removeItem("guest_migrated");
-      localStorage.removeItem("migrated_email");
       localStorage.setItem("token", tk);
-            if (data?.user) { localStorage.setItem("user", JSON.stringify(data.user)); }
+      if (data?.user) { localStorage.setItem("user", JSON.stringify(data.user)); }
+      localStorage.removeItem("isGuest");
+      localStorage.removeItem("guestEmailAttached");
+      localStorage.removeItem("guest_db");
+      localStorage.removeItem("guest_db_version");
+      localStorage.removeItem("guest_workspace");
+      localStorage.removeItem("guest_shifts");
+      localStorage.removeItem("logged_out");
       localStorage.removeItem("activeLocationId");
+      localStorage.setItem("guest_migrated", "true");
+      localStorage.setItem("migrated_email", guestEmail);
       window.location.reload();
     } catch (e: any) {
       const err = e.response?.data?.error ?? e.response?.data?.message ?? "";

@@ -33,7 +33,7 @@ api.interceptors.request.use((config) => {
   const url = config.url || "";
 
   // Если это демо-режим и не авторизация — используем локальный адаптер (localStorage)
-  const bypassAuth = url.includes("/auth/login") || url.includes("/auth/register") || url.includes("/auth/quick-register") || url.includes("/auth/reset-password");
+  const bypassAuth = url.includes("/auth/login") || url.includes("/auth/register") || url.includes("/auth/quick-register") || url.includes("/auth/reset-password") || url.includes("/auth/guest-seed");
   
   if (isGuest && !bypassAuth) {
     config.adapter = guestAdapter;

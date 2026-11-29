@@ -50,6 +50,10 @@ export const guestAdapter: AxiosAdapter = async (config: InternalAxiosRequestCon
     return { data: { count: 0 }, status: 200, statusText: "OK", headers: {}, config };
   }
 
+  // === СОЗДАНИЕ ГОСТЕВОЙ СЕССИИ ===
+  if (url.includes("/auth/guest-seed") && method === "post") {
+    data = { token: "guest-mock", user: GUEST_SEED.me };
+  }
   // === ДАШБОРД ===
   if (url.includes("/dashboard") && method === "get") {
       const todayStr = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD по местному времени

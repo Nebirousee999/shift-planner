@@ -14,8 +14,6 @@ import SickLeavesPage from "./SickLeavesPage";
 import HistoryPage from "./HistoryPage";
 import TemplatesPage from "./TemplatesPage";
 
-// Маппим гостевой путь на настоящий роут приложения.
-// Строковыми методами, без регулярок — чтобы не зависеть от экранирования.
 function mapDemoPath(pathname: string): string {
   if (pathname === "/demo" || pathname === "/demo/") return "/dashboard";
   if (pathname.startsWith("/demo/")) {
@@ -25,41 +23,39 @@ function mapDemoPath(pathname: string): string {
   return "/dashboard";
 }
 
+// Молчаливое создание гостевой сессии (без модалки)
+const startGuestSession = () => {
+  localStorage.setItem("isGuest", "true");
+  localStorage.setItem("token", "guest-mock");
+  localStorage.setItem("user", JSON.stringify({ id: "guest", name: "Гость", role: "OWNER", orgId: "guest-org" }));
+};
+
 export default function GuestApp() {
   const { pathname } = useLocation();
 
-  // Реальный пользователь не должен находиться в гостевом шелле.
-  // Эффект срабатывает и при заходе на /demo/*, и в момент логина
-  // из формы в гостевом новбаре (состояние меняется без перезагрузки),
-  // поэтому опрашиваем localStorage с небольшим интервалом.
+  const isMigrated = localStorage.getItem("guest_migrated") === "true";
+  const isLoggedOut = localStorage.getItem("logged_out") === "true";
+  const migratedEmail = localStorage.getItem("migrated_email") || "вашим аккаунтом";
+
   useEffect(() => {
-    const check = () => {
+    const ensure = () => {
       const token = localStorage.getItem("token");
       const isGuest = localStorage.getItem("isGuest") === "true";
       const isRealUser = !!token && token !== "guest-mock" && !isGuest;
+
+      // Реальный пользователь — просто выходим из гостевого шелла
       if (isRealUser) {
         window.location.replace(mapDemoPath(window.location.pathname));
+        return;
+      }
+
+      // Если это чистый новичок (нет флага миграции и нет флага выхода)
+      if (!isGuest && !localStorage.getItem("logged_out") && !localStorage.getItem("guest_migrated")) {
+        startGuestSession();
       }
     };
-    check();
-    const interval = window.setInterval(check, 800);
-    return () => window.clearInterval(interval);
-  }, []);
-
-  const isMigrated = localStorage.getItem("guest_migrated") === "true";
-  const migratedEmail = localStorage.getItem("migrated_email") || "вашим аккаунтом";
-
-  // Все хуки объявлены ДО любых условных return — иначе React падает
-  // из-за меняющегося числа хуков между рендерами.
-  useEffect(() => {
-    const token = localStorage.getItem("token");
-    // Не ломаем сессию реального пользователя: проставляем гостевые флаги
-    // только тем, кто зашёл в демо без аккаунта.
-    if ((!token || token === "guest-mock") && localStorage.getItem("isGuest") !== "true") {
-      localStorage.setItem("isGuest", "true");
-      localStorage.setItem("token", "guest-mock");
-      localStorage.setItem("user", JSON.stringify({ id: "guest", name: "Гость", role: "OWNER", orgId: "guest-org" }));
-    }
+    ensure();
+    const interval = window.setInterval(ensure, 800);
 
     document.title = "Демо-режим | Планировщик смен";
     let meta = document.querySelector('meta[name="robots"]');
@@ -69,23 +65,44 @@ export default function GuestApp() {
       document.head.appendChild(meta);
     }
     meta.setAttribute("content", "noindex, follow");
+
+    return () => window.clearInterval(interval);
   }, []);
 
-  if (isMigrated) {
+  // Показываем экран выбора, если человек только что вышел ИЛИ у него есть сохранения,
+  // и при этом он не находится в гостевом режиме (т.е. не нажал "Продолжить в демо")
+  const showChoiceScreen = (isMigrated || isLoggedOut) && localStorage.getItem("isGuest") !== "true";
+
+  if (showChoiceScreen) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-        <div className="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full text-center border border-slate-200">
+        <div className="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full text-center border border-slate-200 animate-fade-in">
           <div className="w-16 h-16 bg-brand-50 rounded-full flex items-center justify-center mx-auto mb-4">
             <LogIn className="w-8 h-8 text-brand-600" />
           </div>
-          <h2 className="text-2xl font-bold text-slate-900 mb-2">Вы уже работали в аккаунте</h2>
+          <h2 className="text-2xl font-bold text-slate-900 mb-2">
+            {isLoggedOut ? "Вы вышли из аккаунта" : "Вы уже работали в аккаунте"}
+          </h2>
           <p className="text-slate-600 mb-6 text-sm">
-            Данные вашего графика сохранены в аккаунте <b>{migratedEmail}</b>.<br/>Пожалуйста, войдите, чтобы продолжить.
+            {isLoggedOut ? (
+              "Хотите войти снова или посмотреть демо-режим?"
+            ) : (
+              <>Данные вашего графика сохранены в аккаунте <b>{migratedEmail}</b>.<br/>Пожалуйста, войдите, чтобы продолжить.</>
+            )}
           </p>
           <button onClick={() => window.location.href = "/login"} className="w-full inline-flex items-center justify-center gap-2 bg-brand-600 text-white px-6 py-3.5 rounded-xl font-bold hover:bg-brand-700 shadow-sm transition-all">
             <LogIn className="w-5 h-5" /> Войти в аккаунт
           </button>
-          <button onClick={() => { localStorage.removeItem("guest_migrated"); window.location.reload(); }} className="mt-4 text-xs text-slate-400 hover:text-slate-600 underline">
+          <button 
+            onClick={() => { 
+              localStorage.removeItem("guest_migrated"); 
+              localStorage.removeItem("logged_out");
+              localStorage.removeItem("migrated_email");
+              startGuestSession();
+              window.location.reload(); 
+            }} 
+            className="mt-5 text-xs text-slate-400 hover:text-slate-600 underline font-medium transition-colors"
+          >
             Или начать с чистого листа
           </button>
         </div>

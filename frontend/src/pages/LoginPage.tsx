@@ -57,6 +57,15 @@ export default function LoginPage() {
   const onLogin = async (data: LoginForm) => {
     const ok = await login(data.email, data.password);
     if (ok) {
+      // Страховка: принудительно чистим гостевые базы при входе
+      localStorage.removeItem("isGuest");
+      localStorage.removeItem("guest_db");
+      localStorage.removeItem("guest_db_version");
+      localStorage.removeItem("guest_workspace");
+      localStorage.removeItem("guest_shifts");
+      localStorage.removeItem("guestEmailAttached");
+      localStorage.removeItem("logged_out");
+
       const redirect = getPostAuthRedirect();
       // Небольшая задержка, чтобы hydrate в useAuth отработал
       setTimeout(() => navigate(redirect), 100);

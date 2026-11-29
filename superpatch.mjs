@@ -1,111 +1,181 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+// superpatch.mjs
+// Правка: Удаление модалки GuestRegisterModal из демо-режима и возврат красивого экрана выбора (Войти / Начать с чистого листа).
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const srcDir = path.join(__dirname, 'frontend', 'src');
-const publicDir = path.join(__dirname, 'frontend', 'public');
+import { readFileSync, writeFileSync, existsSync } from "fs";
+import { resolve } from "path";
 
-console.log("⏳ Исправляем ошибки по чек-листу (SEO, типы, ссылки)...");
+const normalizeLF = (s) => s.replace(/\r\n/g, "\n");
 
-// ==========================================
-// 1. ПАТЧ BLOGDATA.TS (Удаляем React.ReactNode)
-// ==========================================
-const dataPath = path.join(srcDir, 'data', 'blogData.ts');
-if (fs.existsSync(dataPath)) {
-  let content = fs.readFileSync(dataPath, 'utf8');
-  
-  // Удаляем content из типа
-  content = content.replace(/\s*content:\s*React\.ReactNode;/g, '');
-  
-  fs.writeFileSync(dataPath, content, 'utf8');
-  console.log("   [+] blogData.ts: удалено поле content (ошибка сборки TS исправлена)");
+function patchFile(relPath, replacements) {
+  const filePath = resolve(process.cwd(), relPath);
+  if (!existsSync(filePath)) {
+    console.error(`✗ Файл не найден: ${relPath}`);
+    process.exit(1);
+  }
+
+  const raw = readFileSync(filePath, "utf8");
+  const hadCRLF = raw.includes("\r\n");
+  let content = normalizeLF(raw);
+  let applied = 0;
+
+  for (const [from, to] of replacements) {
+    const fromN = normalizeLF(from);
+    const toN = normalizeLF(to);
+    if (!content.includes(fromN)) {
+      console.error(`✗ Паттерн не найден в ${relPath}:`);
+      console.error("---");
+      console.error(from);
+      console.error("---");
+      process.exit(1);
+    }
+    content = content.replace(fromN, toN);
+    applied++;
+  }
+
+  const finalContent = hadCRLF ? content.replace(/\n/g, "\r\n") : content;
+  writeFileSync(filePath, finalContent, "utf8");
+  console.log(`✓ ${relPath} — применено замен: ${applied}`);
 }
 
-// ==========================================
-// 2. ПАТЧ BLOGARTICLEPAGE.TSX
-// ==========================================
-const articlePath = path.join(srcDir, 'pages', 'BlogArticlePage.tsx');
-if (fs.existsSync(articlePath)) {
-  let content = fs.readFileSync(articlePath, 'utf8');
+// ─── Полная замена GuestApp.tsx ───────────────────────────────────
+const guestAppPath = resolve(process.cwd(), "frontend/src/pages/GuestApp.tsx");
+const newGuestAppContent = `import { useEffect } from "react";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { LogIn } from "lucide-react";
+import DashboardPage from "./DashboardPage";
+import WeeksPage from "./WeeksPage";
+import WeekDetailPage from "./WeekDetailPage";
+import SwapsPage from "./SwapsPage";
+import TeamPage from "./TeamPage";
+import AnalyticsPage from "./AnalyticsPage";
+import DocumentsPage from "./DocumentsPage";
+import TimesheetPage from "./TimesheetPage";
+import VacationsPage from "./VacationsPage";
+import SickLeavesPage from "./SickLeavesPage";
+import HistoryPage from "./HistoryPage";
+import TemplatesPage from "./TemplatesPage";
 
-  // 2.1. desc -> description (исправляем undefined в JSON-LD)
-  content = content.replace(/articleInfo\.desc/g, 'articleInfo.description');
-
-  // 2.2. Опечатка в URL: otspynoy -> otsypnoy
-  content = content.replace(/grafik-den-noch-otspynoy-vyhodnoy/g, 'grafik-den-noch-otsypnoy-vyhodnoy');
-
-  // 2.3. Исправляем ст. 153 (A6)
-  const oldA6Text = 'Если работа в праздник была в пределах месячной нормы рабочего времени, оплата производится не менее чем в двойном размере сверх оклада. Если сверх нормы — не менее одинарной ставки сверх оклада. В обоих случаях это означает двойную оплату за часы, попавшие на праздник.';
-  const newA6Text = 'Работникам с окладом за работу в праздник сверх оклада начисляется одинарная дневная/часовая ставка, если работа была в пределах месячной нормы, и двойная — если смена вышла за норму. Итоговая оплата в обоих случаях — не менее двойной.';
-  content = content.replace(oldA6Text, newA6Text);
-
-  // 2.4. Заменяем <Link> на <a> для статических паттернов
-  content = content.replace(
-    /<Link to="(\/grafik-[^"]+)" className=\{linkClass\}>(.*?)<\/Link>/g,
-    '<a href="$1" className={linkClass}>$2</a>'
-  );
-
-  // 2.5. Добавляем ссылки в B3 (4 и 5-6 сотрудников)
-  content = content.replace(
-    'Никто не работает две смены подряд, а отпуска закрываются партнёром по паре. Это идеальный формат для кафе и магазинов.',
-    'Никто не работает две смены подряд, а отпуска закрываются партнёром по паре. Это идеальный формат для кафе и магазинов (например, <a href="/grafik-2-2/" className={linkClass}>график 2/2</a> или <a href="/grafik-4-4/" className={linkClass}>4/4</a>).'
-  );
-  content = content.replace(
-    'Для непрерывного производства отлично подходит график 4/4 или день-ночь-отсыпной-выходной. Пятый сотрудник часто нужен как «запасной» для подмены на время отпусков и больничных.',
-    'Для непрерывного производства отлично подходит <a href="/grafik-4-4/" className={linkClass}>график 4/4</a> или <a href="/grafik-den-noch-otsypnoy-vyhodnoy/" className={linkClass}>день-ночь-отсыпной-выходной</a>. Пятый сотрудник часто нужен как «запасной» для подмены на время отпусков и больничных.'
-  );
-
-  // 2.6. Перекрёстная ссылка A5 -> A4 (переработки -> сверхурочные)
-  content = content.replace(
-    'Переработка 28 часов: 20 часов полуторно, 8 в двойном размере.',
-    'Переработка 28 часов: 20 часов полуторно, 8 в двойном размере. Подробнее об оплате сверхурочных читайте в статье <a href="/blog/sverhurochnye-pri-smennom-grafike-2026" className={linkClass}>«Сверхурочные при сменном графике в 2026 году»</a>.'
-  );
-
-  // 2.7. Удаляем неиспользуемый imgClass
-  content = content.replace(/const imgClass = [^;]+;\n/, '');
-
-  fs.writeFileSync(articlePath, content, 'utf8');
-  console.log("   [+] BlogArticlePage.tsx: исправлены desc, ст.153, ссылки и опечатки");
+function mapDemoPath(pathname: string): string {
+  if (pathname === "/demo" || pathname === "/demo/") return "/dashboard";
+  if (pathname.startsWith("/demo/")) {
+    const rest = pathname.slice("/demo".length);
+    return rest || "/dashboard";
+  }
+  return "/dashboard";
 }
 
-// ==========================================
-// 3. ПАТЧ SITEMAP.XML (Добавляем 10 новых URL)
-// ==========================================
-const sitemapPath = path.join(publicDir, 'sitemap.xml');
-if (fs.existsSync(sitemapPath)) {
-  let content = fs.readFileSync(sitemapPath, 'utf8');
-  
-  const newUrls = [
-    'sverhurochnye-pri-smennom-grafike-2026',
-    'summirovanny-uchet-rabochego-vremeni',
-    'rabota-v-praznichnye-dni-pri-smennom-grafike',
-    'grafik-smennosti-po-tk-rf',
-    'grafik-smen-v-excel-shablon',
-    'grafik-smen-dlya-2-3-4-sotrudnikov',
-    'tabel-ucheta-rabochego-vremeni-smennyi-grafik',
-    'kakoi-grafik-smen-vybrat',
-    'skolko-smen-v-mesyace-pri-grafike-2-2',
-    'nochnye-smeny-kak-organizovat'
-  ];
+// Молчаливое создание гостевой сессии (без модалки)
+const startGuestSession = () => {
+  localStorage.setItem("isGuest", "true");
+  localStorage.setItem("token", "guest-mock");
+  localStorage.setItem("user", JSON.stringify({ id: "guest", name: "Гость", role: "OWNER", orgId: "guest-org" }));
+};
 
-  let urlsXml = '';
-  newUrls.forEach(slug => {
-    urlsXml += `  <url><loc>https://shift-planner.ru/blog/${slug}</loc><lastmod>2026-11-29</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>\n`;
-  });
+export default function GuestApp() {
+  const { pathname } = useLocation();
 
-  // Вставляем перед закрывающим тегом
-  content = content.replace('</urlset>', urlsXml + '</urlset>');
+  const isMigrated = localStorage.getItem("guest_migrated") === "true";
+  const isLoggedOut = localStorage.getItem("logged_out") === "true";
+  const migratedEmail = localStorage.getItem("migrated_email") || "вашим аккаунтом";
 
-  // Также исправляем приоритет индекса блога на 0.7 (если вдруг там 0.5)
-  content = content.replace(
-    '<url><loc>https://shift-planner.ru/blog</loc><lastmod>2026-11-28</lastmod><changefreq>weekly</changefreq><priority>0.5</priority></url>',
-    '<url><loc>https://shift-planner.ru/blog</loc><lastmod>2026-11-28</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>'
+  useEffect(() => {
+    const ensure = () => {
+      const token = localStorage.getItem("token");
+      const isGuest = localStorage.getItem("isGuest") === "true";
+      const isRealUser = !!token && token !== "guest-mock" && !isGuest;
+
+      // Реальный пользователь — просто выходим из гостевого шелла
+      if (isRealUser) {
+        window.location.replace(mapDemoPath(window.location.pathname));
+        return;
+      }
+
+      // Если это чистый новичок (нет флага миграции и нет флага выхода)
+      if (!isGuest && !localStorage.getItem("logged_out") && !localStorage.getItem("guest_migrated")) {
+        startGuestSession();
+      }
+    };
+    ensure();
+    const interval = window.setInterval(ensure, 800);
+
+    document.title = "Демо-режим | Планировщик смен";
+    let meta = document.querySelector('meta[name="robots"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.setAttribute("name", "robots");
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute("content", "noindex, follow");
+
+    return () => window.clearInterval(interval);
+  }, []);
+
+  // Показываем экран выбора, если человек только что вышел ИЛИ у него есть сохранения,
+  // и при этом он не находится в гостевом режиме (т.е. не нажал "Продолжить в демо")
+  const showChoiceScreen = (isMigrated || isLoggedOut) && localStorage.getItem("isGuest") !== "true";
+
+  if (showChoiceScreen) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <div className="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full text-center border border-slate-200 animate-fade-in">
+          <div className="w-16 h-16 bg-brand-50 rounded-full flex items-center justify-center mx-auto mb-4">
+            <LogIn className="w-8 h-8 text-brand-600" />
+          </div>
+          <h2 className="text-2xl font-bold text-slate-900 mb-2">
+            {isLoggedOut ? "Вы вышли из аккаунта" : "Вы уже работали в аккаунте"}
+          </h2>
+          <p className="text-slate-600 mb-6 text-sm">
+            {isLoggedOut ? (
+              "Хотите войти снова или посмотреть демо-режим?"
+            ) : (
+              <>Данные вашего графика сохранены в аккаунте <b>{migratedEmail}</b>.<br/>Пожалуйста, войдите, чтобы продолжить.</>
+            )}
+          </p>
+          <button onClick={() => window.location.href = "/login"} className="w-full inline-flex items-center justify-center gap-2 bg-brand-600 text-white px-6 py-3.5 rounded-xl font-bold hover:bg-brand-700 shadow-sm transition-all">
+            <LogIn className="w-5 h-5" /> Войти в аккаунт
+          </button>
+          <button 
+            onClick={() => { 
+              localStorage.removeItem("guest_migrated"); 
+              localStorage.removeItem("logged_out");
+              localStorage.removeItem("migrated_email");
+              startGuestSession();
+              window.location.reload(); 
+            }} 
+            className="mt-5 text-xs text-slate-400 hover:text-slate-600 underline font-medium transition-colors"
+          >
+            Или начать с чистого листа
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (pathname === "/demo" || pathname === "/demo/") {
+    return <Navigate to="/demo/dashboard" replace />;
+  }
+
+  return (
+    <Routes>
+      <Route path="dashboard" element={<DashboardPage />} />
+      <Route path="weeks" element={<WeeksPage />} />
+      <Route path="weeks/:id" element={<WeekDetailPage />} />
+      <Route path="swaps" element={<SwapsPage />} />
+      <Route path="team" element={<TeamPage />} />
+      <Route path="vacations" element={<VacationsPage />} />
+      <Route path="sick-leaves" element={<SickLeavesPage />} />
+      <Route path="analytics" element={<AnalyticsPage />} />
+      <Route path="history" element={<HistoryPage />} />
+      <Route path="documents" element={<DocumentsPage />} />
+      <Route path="timesheet" element={<TimesheetPage />} />
+      <Route path="templates" element={<TemplatesPage />} />
+      <Route path="*" element={<Navigate to="/demo/dashboard" replace />} />
+    </Routes>
   );
-
-  fs.writeFileSync(sitemapPath, content, 'utf8');
-  console.log("   [+] sitemap.xml: добавлены 10 новых статей, приоритеты верные");
 }
+`;
 
-console.log("✅ Успех! Все замечания из аудита устранены.");
+writeFileSync(guestAppPath, newGuestAppContent, "utf8");
+console.log("✓ frontend/src/pages/GuestApp.tsx — полностью обновлен (убрана модалка, добавлен экран выбора).");
+
+console.log("\n✅ Правка применена успешно.");
