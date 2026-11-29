@@ -7,9 +7,9 @@ import { trackEvent } from "../../lib/metrika";
 const TITLES = {
   a: (
     <>
-      График смен онлайн{" "}
+      Составить график смен{" "}
       <span className="bg-gradient-to-r from-brand-600 to-violet-600 bg-clip-text text-transparent">
-        для кафе и магазинов
+        сотрудников онлайн
       </span>
     </>
   ),
@@ -32,7 +32,7 @@ const TITLES = {
 };
 
 const SUBTITLES = {
-  a: "Создавайте графики смен 2/2, 3/3 или 5/2 в один клик. Автоматический расчет переработок, учет отпусков и больничных.",
+  a: "Создавайте графики смен 2/2, 3/3 или 5/2 для команды сотрудников в один клик. Идеально для кафе, салонов и магазинов. Автоматический расчет переработок, учет отпусков и больничных.",
   b: "Забудьте про Excel. Умный планировщик сам расставит сотрудников, проверит нормы ТК РФ и сформирует табель.",
   c: "Сотрудники видят свой график на телефоне, а вы — всю картину в одном окне. Попробуйте бесплатно.",
 };
@@ -127,9 +127,7 @@ type Props = {
 };
 
 export default function HeroSection({ onCtaClick }: Props) {
-  const [searchParams] = useSearchParams();
-  const variantParam = searchParams.get("variant") || "a";
-  const variant = (["a", "b", "c"].includes(variantParam) ? variantParam : "a") as "a" | "b" | "c";
+  const variant = "a" as "a" | "b" | "c";
 
   useEffect(() => {
     trackEvent("Hero_view", { variant });

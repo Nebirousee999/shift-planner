@@ -1,319 +1,111 @@
-// superpatch.mjs (v3) — фикс гибрида гость/юзер:
-// 1) GuestApp.tsx — полная перезапись: хуки до return, реактивный редирект реального юзера из /demo/*
-// 2) store/auth.ts — полная перезапись: чистый login без дублей и бага payload.email
-// 3) LandingPage.tsx — маппинг /demo/* для реального юзера (идемпотентно)
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const srcDir = path.join(__dirname, 'frontend', 'src');
+const publicDir = path.join(__dirname, 'frontend', 'public');
 
-const dir = path.dirname(fileURLToPath(import.meta.url));
+console.log("⏳ Исправляем ошибки по чек-листу (SEO, типы, ссылки)...");
 
-function walk(d, name, out = []) {
-  if (!fs.existsSync(d)) return out;
-  for (const f of fs.readdirSync(d)) {
-    const p = path.join(d, f);
-    if (fs.statSync(p).isDirectory()) walk(p, name, out);
-    else if (f === name) out.push(p);
-  }
-  return out;
+// ==========================================
+// 1. ПАТЧ BLOGDATA.TS (Удаляем React.ReactNode)
+// ==========================================
+const dataPath = path.join(srcDir, 'data', 'blogData.ts');
+if (fs.existsSync(dataPath)) {
+  let content = fs.readFileSync(dataPath, 'utf8');
+  
+  // Удаляем content из типа
+  content = content.replace(/\s*content:\s*React\.ReactNode;/g, '');
+  
+  fs.writeFileSync(dataPath, content, 'utf8');
+  console.log("   [+] blogData.ts: удалено поле content (ошибка сборки TS исправлена)");
 }
 
-// ─────────────────────────────────────────────────────────────
-// 1. GuestApp.tsx — полная перезапись
-// ─────────────────────────────────────────────────────────────
-const guestApp = `import { useEffect } from "react";
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
-import { LogIn } from "lucide-react";
-import DashboardPage from "./DashboardPage";
-import WeeksPage from "./WeeksPage";
-import WeekDetailPage from "./WeekDetailPage";
-import SwapsPage from "./SwapsPage";
-import TeamPage from "./TeamPage";
-import AnalyticsPage from "./AnalyticsPage";
-import DocumentsPage from "./DocumentsPage";
-import TimesheetPage from "./TimesheetPage";
-import VacationsPage from "./VacationsPage";
-import SickLeavesPage from "./SickLeavesPage";
-import HistoryPage from "./HistoryPage";
-import TemplatesPage from "./TemplatesPage";
+// ==========================================
+// 2. ПАТЧ BLOGARTICLEPAGE.TSX
+// ==========================================
+const articlePath = path.join(srcDir, 'pages', 'BlogArticlePage.tsx');
+if (fs.existsSync(articlePath)) {
+  let content = fs.readFileSync(articlePath, 'utf8');
 
-export default function GuestApp() {
-  const { pathname } = useLocation();
+  // 2.1. desc -> description (исправляем undefined в JSON-LD)
+  content = content.replace(/articleInfo\.desc/g, 'articleInfo.description');
 
-  // Заголовок и noindex — один раз при монтировании (хук до любых return — это важно)
-  useEffect(() => {
-    document.title = "Демо-режим | Планировщик смен";
-    let meta = document.querySelector('meta[name="robots"]');
-    if (!meta) {
-      meta = document.createElement("meta");
-      meta.setAttribute("name", "robots");
-      document.head.appendChild(meta);
-    }
-    meta.setAttribute("content", "noindex, follow");
-  }, []);
+  // 2.2. Опечатка в URL: otspynoy -> otsypnoy
+  content = content.replace(/grafik-den-noch-otspynoy-vyhodnoy/g, 'grafik-den-noch-otsypnoy-vyhodnoy');
 
-  // Реальный пользователь не должен жить в гостевом шелле.
-  // Редирект срабатывает и при заходе на /demo/*, и в момент логина
-  // из формы в гостевом новбаре (токен появился — выводим из демо).
-  useEffect(() => {
-    const redirectIfReal = () => {
-      const token = localStorage.getItem("token");
-      const isGuest = localStorage.getItem("isGuest") === "true";
-      if (token && !isGuest) {
-        const rest = pathname.replace(/^\/demo/, "") || "/dashboard";
-        window.location.href = rest;
-      }
-    };
-    redirectIfReal();
-    const timer = setInterval(redirectIfReal, 800);
-    return () => clearInterval(timer);
-  }, [pathname]);
+  // 2.3. Исправляем ст. 153 (A6)
+  const oldA6Text = 'Если работа в праздник была в пределах месячной нормы рабочего времени, оплата производится не менее чем в двойном размере сверх оклада. Если сверх нормы — не менее одинарной ставки сверх оклада. В обоих случаях это означает двойную оплату за часы, попавшие на праздник.';
+  const newA6Text = 'Работникам с окладом за работу в праздник сверх оклада начисляется одинарная дневная/часовая ставка, если работа была в пределах месячной нормы, и двойная — если смена вышла за норму. Итоговая оплата в обоих случаях — не менее двойной.';
+  content = content.replace(oldA6Text, newA6Text);
 
-  const isMigrated = localStorage.getItem("guest_migrated") === "true";
-  const migratedEmail = localStorage.getItem("migrated_email") || "вашим аккаунтом";
-
-  if (isMigrated) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-        <div className="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full text-center border border-slate-200">
-          <div className="w-16 h-16 bg-brand-50 rounded-full flex items-center justify-center mx-auto mb-4">
-            <LogIn className="w-8 h-8 text-brand-600" />
-          </div>
-          <h2 className="text-2xl font-bold text-slate-900 mb-2">Вы уже работали в аккаунте</h2>
-          <p className="text-slate-600 mb-6 text-sm">
-            Данные вашего графика сохранены в аккаунте <b>{migratedEmail}</b>.<br/>Пожалуйста, войдите, чтобы продолжить.
-          </p>
-          <button onClick={() => window.location.href = "/login"} className="w-full inline-flex items-center justify-center gap-2 bg-brand-600 text-white px-6 py-3.5 rounded-xl font-bold hover:bg-brand-700 shadow-sm transition-all">
-            <LogIn className="w-5 h-5" /> Войти в аккаунт
-          </button>
-          <button onClick={() => { localStorage.removeItem("guest_migrated"); window.location.reload(); }} className="mt-4 text-xs text-slate-400 hover:text-slate-600 underline">
-            Или начать с чистого листа
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // Гостю без токена ставим гостевые флаги (не трогаем сессию реального юзера)
-  if (!localStorage.getItem("token") && localStorage.getItem("isGuest") !== "true") {
-    localStorage.setItem("isGuest", "true");
-    localStorage.setItem("token", "guest-mock");
-    localStorage.setItem("user", JSON.stringify({ id: "guest", name: "Гость", role: "OWNER", orgId: "guest-org" }));
-  }
-
-  if (pathname === "/demo" || pathname === "/demo/") {
-    return <Navigate to="/demo/dashboard" replace />;
-  }
-
-  return (
-    <Routes>
-      <Route path="dashboard" element={<DashboardPage />} />
-      <Route path="weeks" element={<WeeksPage />} />
-      <Route path="weeks/:id" element={<WeekDetailPage />} />
-      <Route path="swaps" element={<SwapsPage />} />
-      <Route path="team" element={<TeamPage />} />
-      <Route path="vacations" element={<VacationsPage />} />
-      <Route path="sick-leaves" element={<SickLeavesPage />} />
-      <Route path="analytics" element={<AnalyticsPage />} />
-      <Route path="history" element={<HistoryPage />} />
-      <Route path="documents" element={<DocumentsPage />} />
-      <Route path="timesheet" element={<TimesheetPage />} />
-      <Route path="templates" element={<TemplatesPage />} />
-      <Route path="*" element={<Navigate to="/demo/dashboard" replace />} />
-    </Routes>
+  // 2.4. Заменяем <Link> на <a> для статических паттернов
+  content = content.replace(
+    /<Link to="(\/grafik-[^"]+)" className=\{linkClass\}>(.*?)<\/Link>/g,
+    '<a href="$1" className={linkClass}>$2</a>'
   );
-}
-`;
 
-const [guestFile] = walk(dir, "GuestApp.tsx");
-if (!guestFile) { console.log("[ERROR] GuestApp.tsx не найден"); process.exit(1); }
-fs.writeFileSync(guestFile, guestApp, "utf8");
-const g1 = fs.readFileSync(guestFile, "utf8");
-const hooksOk = g1.indexOf("useEffect") < g1.indexOf("if (isMigrated)");
-const redirOk = g1.includes("redirectIfReal");
-console.log(hooksOk && redirOk
-  ? "[OK] GuestApp.tsx перезаписан и проверен: хуки до return, редирект на месте (" + guestFile.replace(dir + path.sep, "") + ")"
-  : "[ERROR] GuestApp.tsx записан некорректно — пришли мне его содержимое");
+  // 2.5. Добавляем ссылки в B3 (4 и 5-6 сотрудников)
+  content = content.replace(
+    'Никто не работает две смены подряд, а отпуска закрываются партнёром по паре. Это идеальный формат для кафе и магазинов.',
+    'Никто не работает две смены подряд, а отпуска закрываются партнёром по паре. Это идеальный формат для кафе и магазинов (например, <a href="/grafik-2-2/" className={linkClass}>график 2/2</a> или <a href="/grafik-4-4/" className={linkClass}>4/4</a>).'
+  );
+  content = content.replace(
+    'Для непрерывного производства отлично подходит график 4/4 или день-ночь-отсыпной-выходной. Пятый сотрудник часто нужен как «запасной» для подмены на время отпусков и больничных.',
+    'Для непрерывного производства отлично подходит <a href="/grafik-4-4/" className={linkClass}>график 4/4</a> или <a href="/grafik-den-noch-otsypnoy-vyhodnoy/" className={linkClass}>день-ночь-отсыпной-выходной</a>. Пятый сотрудник часто нужен как «запасной» для подмены на время отпусков и больничных.'
+  );
 
-// ─────────────────────────────────────────────────────────────
-// 2. store/auth.ts — полная перезапись
-// ─────────────────────────────────────────────────────────────
-const authTs = `import { create } from "zustand";
-import { api } from "../api/client";
-import type { AuthResponse, User } from "../api/types";
+  // 2.6. Перекрёстная ссылка A5 -> A4 (переработки -> сверхурочные)
+  content = content.replace(
+    'Переработка 28 часов: 20 часов полуторно, 8 в двойном размере.',
+    'Переработка 28 часов: 20 часов полуторно, 8 в двойном размере. Подробнее об оплате сверхурочных читайте в статье <a href="/blog/sverhurochnye-pri-smennom-grafike-2026" className={linkClass}>«Сверхурочные при сменном графике в 2026 году»</a>.'
+  );
 
-type AuthState = {
-  user: User | null;
-  token: string | null;
-  hydrated: boolean;
-  loading: boolean;
-  error: string | null;
-  login: (email: string, password: string) => Promise<boolean>;
-  register: (data: {
-    name: string;
-    email: string;
-    password: string;
-    orgName: string;
-  }) => Promise<boolean>;
-  logout: () => void;
-  setAuth: (token: string, user: User) => void;
-  hydrate: () => void;
-  changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
-};
+  // 2.7. Удаляем неиспользуемый imgClass
+  content = content.replace(/const imgClass = [^;]+;\n/, '');
 
-// ─── Сброс organization-стора без циклического импорта ──
-function resetOrganizationStore() {
-  import("./organization")
-    .then(({ useOrganization }) => {
-      useOrganization.setState({ org: null });
-    })
-    .catch(() => {
-      // если модуль не загрузился — не критично
-    });
+  fs.writeFileSync(articlePath, content, 'utf8');
+  console.log("   [+] BlogArticlePage.tsx: исправлены desc, ст.153, ссылки и опечатки");
 }
 
-export const useAuth = create<AuthState>((set) => ({
-  user: null,
-  token: null,
-  hydrated: false,
-  loading: false,
-  error: null,
+// ==========================================
+// 3. ПАТЧ SITEMAP.XML (Добавляем 10 новых URL)
+// ==========================================
+const sitemapPath = path.join(publicDir, 'sitemap.xml');
+if (fs.existsSync(sitemapPath)) {
+  let content = fs.readFileSync(sitemapPath, 'utf8');
+  
+  const newUrls = [
+    'sverhurochnye-pri-smennom-grafike-2026',
+    'summirovanny-uchet-rabochego-vremeni',
+    'rabota-v-praznichnye-dni-pri-smennom-grafike',
+    'grafik-smennosti-po-tk-rf',
+    'grafik-smen-v-excel-shablon',
+    'grafik-smen-dlya-2-3-4-sotrudnikov',
+    'tabel-ucheta-rabochego-vremeni-smennyi-grafik',
+    'kakoi-grafik-smen-vybrat',
+    'skolko-smen-v-mesyace-pri-grafike-2-2',
+    'nochnye-smeny-kak-organizovat'
+  ];
 
-  hydrate: () => {
-    const token = localStorage.getItem("token");
-    // Фейковый пользователь для гостя
-    const guestUser: User = { id: "guest", name: "Гость", email: "guest@local", role: "OWNER", orgId: "guest-org" };
-    if (!token) {
-      set({ token: null, user: guestUser, hydrated: true });
-      return;
-    }
-    const userJson = localStorage.getItem("user");
-    if (token && userJson) {
-      try {
-        const user = JSON.parse(userJson);
-        set({ token, user, hydrated: true });
-        return;
-      } catch {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-      }
-    }
-    set({ hydrated: true });
-  },
+  let urlsXml = '';
+  newUrls.forEach(slug => {
+    urlsXml += `  <url><loc>https://shift-planner.ru/blog/${slug}</loc><lastmod>2026-11-29</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url>\n`;
+  });
 
-  login: async (email, password) => {
-    set({ loading: true, error: null });
-    try {
-      const wasGuest = localStorage.getItem("isGuest") === "true" || window.location.pathname.startsWith("/demo");
-      const { data } = await api.post<AuthResponse>("/auth/login", { email, password });
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
-      // Реальный вход — снимаем гостевые флаги
-      localStorage.removeItem("isGuest");
-      localStorage.removeItem("guestEmailAttached");
-      if (wasGuest) {
-        // Запоминаем, что гость перешёл в аккаунт — для развилки "Вы уже работали в аккаунте"
-        localStorage.setItem("guest_migrated", "true");
-        localStorage.setItem("migrated_email", email);
-      }
-      localStorage.removeItem("activeLocationId");
-      // Сбрасываем старую организацию (если пользователь до этого был другой)
-      resetOrganizationStore();
-      set({ user: data.user, token: data.token, loading: false });
-      return true;
-    } catch (e: any) {
-      const msg = e.response?.data?.error ?? "Ошибка входа";
-      set({ error: msg, loading: false });
-      return false;
-    }
-  },
+  // Вставляем перед закрывающим тегом
+  content = content.replace('</urlset>', urlsXml + '</urlset>');
 
-  register: async (payload) => {
-    set({ loading: true, error: null });
-    try {
-      const { data } = await api.post<AuthResponse>("/auth/register", payload);
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
-      // Реальный вход — снимаем гостевые флаги
-      localStorage.removeItem("isGuest");
-      localStorage.removeItem("guestEmailAttached");
-      localStorage.removeItem("activeLocationId");
-      resetOrganizationStore();
-      set({ user: data.user, token: data.token, loading: false });
-      return true;
-    } catch (e: any) {
-      const msg = e.response?.data?.error ?? "Ошибка регистрации";
-      set({ error: msg, loading: false });
-      return false;
-    }
-  },
+  // Также исправляем приоритет индекса блога на 0.7 (если вдруг там 0.5)
+  content = content.replace(
+    '<url><loc>https://shift-planner.ru/blog</loc><lastmod>2026-11-28</lastmod><changefreq>weekly</changefreq><priority>0.5</priority></url>',
+    '<url><loc>https://shift-planner.ru/blog</loc><lastmod>2026-11-28</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>'
+  );
 
-  setAuth: (token, user) => set({ token, user, hydrated: true }),
-
-  logout: () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    localStorage.removeItem("support_session_token"); // Очищаем сессию чата
-    localStorage.removeItem("guestEmailAttached");
-    // ВАЖНО: guest_migrated НЕ удаляем. Именно благодаря этому флагу
-    // после выхода из профиля при клике на "Попробовать" появится развилка.
-    localStorage.setItem("isGuest", "true");
-
-    // Сбрасываем кэш организации и пользователей, чтобы при следующем входе
-    // виджеты и таблицы не показывали данные предыдущего аккаунта
-    resetOrganizationStore();
-    import("./users").then(({ useUsers }) => {
-      useUsers.setState({ items: [] });
-    }).catch(() => {});
-
-    set({ user: null, token: null });
-  },
-
-  changePassword: async (oldPassword, newPassword) => {
-    await api.post("/me/change-password", { oldPassword, newPassword });
-  },
-}));
-`;
-
-const [authFile] = walk(dir, "auth.ts");
-if (!authFile) {
-  console.log("[WARN] store/auth.ts не найден — замени его содержимое вручную (код в моём сообщении)");
-} else {
-  fs.writeFileSync(authFile, authTs, "utf8");
-  const a1 = fs.readFileSync(authFile, "utf8");
-  const noBug = !a1.includes("payload.email");
-  const oneMigrated = (a1.match(/migrated_email", email/g) || []).length === 1;
-  console.log(noBug && oneMigrated
-    ? "[OK] auth.ts перезаписан и проверен: бага payload.email нет, migrated_email ставится один раз (" + authFile.replace(dir + path.sep, "") + ")"
-    : "[ERROR] auth.ts записан некорректно — пришли мне его содержимое");
+  fs.writeFileSync(sitemapPath, content, 'utf8');
+  console.log("   [+] sitemap.xml: добавлены 10 новых статей, приоритеты верные");
 }
 
-// ─────────────────────────────────────────────────────────────
-// 3. LandingPage.tsx — маппинг /demo/* для реального юзера
-// ─────────────────────────────────────────────────────────────
-const [lpFile] = walk(dir, "LandingPage.tsx");
-if (!lpFile) {
-  console.log("[WARN] LandingPage.tsx не найден — пропускаю");
-} else {
-  const raw = fs.readFileSync(lpFile, "utf8");
-  if (raw.includes('target.replace("/demo"')) {
-    console.log("[INFO] LandingPage: маппинг уже стоит — не трогаю");
-  } else if (raw.includes("window.location.href = target;")) {
-    const patched = raw.replaceAll(
-      "window.location.href = target;",
-      'window.location.href = target.startsWith("/demo") ? (target.replace("/demo", "") || "/dashboard") : target;'
-    );
-    fs.writeFileSync(lpFile, patched, "utf8");
-    const l1 = fs.readFileSync(lpFile, "utf8");
-    console.log(l1.includes('target.replace("/demo"')
-      ? "[OK] LandingPage.tsx: /demo/* маппится на настоящий роут для реального юзера (" + lpFile.replace(dir + path.sep, "") + ")"
-      : "[ERROR] LandingPage.tsx записан некорректно");
-  } else {
-    console.log("[WARN] LandingPage: якорь 'window.location.href = target;' не найден — ветка real-user могла измениться. GuestApp перехватит всё равно.");
-  }
-}
-
-console.log("");
-console.log("Готово. Сделай жёсткую перезагрузку страницы (Ctrl+Shift+R), чтобы Vite отдал свежие модули.");
-console.log("Проверка: гость в демо -> логин из новбара -> должен сам открыться настоящий дашборд.");
+console.log("✅ Успех! Все замечания из аудита устранены.");

@@ -14,10 +14,10 @@ const COLUMNS = [
   {
     title: "Статьи",
     links: [
-      { label: "Как составить график 2/2", href: "/blog/kak-sostavit-grafik-2-2" },
-      { label: "Сменный график по ТК РФ", href: "/blog/smennyj-grafik-po-tk-rf" },
-      { label: "График смен в Excel", href: "/blog/grafik-smen-v-excel" },
-      { label: "Заявление на смену графика", href: "/blog/zayavlenie-na-smenu-grafika" },
+      { label: "Как составить график 2/2", href: "/blog/kak-sostavit-grafik-smen-na-mesyac" },
+      { label: "Сменный график по ТК РФ", href: "/blog/kak-izmenit-grafik-raboty-sotrudnikov" },
+      { label: "График смен в Excel", href: "/blog/raschet-zarplaty-pri-smennom-grafike" },
+      { label: "Заявление на смену графика", href: "/blog/oplata-nochnyh-chasov-v-2026" },
     ],
   },
   {

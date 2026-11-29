@@ -6,8 +6,6 @@ Disallow: /wallet
 Disallow: /team
 Disallow: /dashboard
 Disallow: /my
+Disallow: /demo
 
 Sitemap: https://shift-planner.ru/sitemap.xml
-
-User-agent: *
-Disallow: /demo

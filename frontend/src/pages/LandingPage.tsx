@@ -61,7 +61,7 @@ export default function LandingPage() {
 
   useEffect(() => {
     const prevTitle = document.title;
-    document.title = "Планировщик смен — график для кафе и магазинов";
+    document.title = "Составить график смен сотрудников онлайн — Планировщик смен";
     let meta = document.querySelector('meta[name="description"]') as HTMLMetaElement | null;
     let created = false;
     if (!meta) {
@@ -71,7 +71,7 @@ export default function LandingPage() {
       created = true;
     }
     const prevDesc = meta.content;
-    meta.content = "Планируйте смены за 5 минут, согласовывайте отпуска и генерируйте приказы по ТК. Бесплатно для команд до 3 человек.";
+    meta.content = "Составьте график смен сотрудников, учитывайте отпуска, больничные и нормы ТК РФ. Бесплатно для команд до 3 человек — попробуйте демо без регистрации.";
     return () => {
       document.title = prevTitle;
       if (created && meta) document.head.removeChild(meta);
@@ -304,11 +304,34 @@ export default function LandingPage() {
         </Reveal>
       </main>
 
-      <SeoLandingBlock />
       
-      
+      {/* Блок полезных статей */}
+      <section className="max-w-7xl w-full mx-auto px-4 pb-10">
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+          <h3 className="text-lg font-bold text-slate-900 mb-4">Полезные статьи по ТК РФ</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <a href="/blog/kak-izmenit-grafik-raboty-sotrudnikov" className="block p-4 border border-slate-100 rounded-xl hover:border-brand-300 hover:shadow-md transition-all">
+              <h4 className="font-semibold text-slate-800 mb-1">Как изменить график работы сотрудников</h4>
+              <p className="text-xs text-slate-500">Уведомление за месяц, отличие ст. 103 от ст. 74.</p>
+            </a>
+            <a href="/blog/oplata-nochnyh-chasov-v-2026" className="block p-4 border border-slate-100 rounded-xl hover:border-brand-300 hover:shadow-md transition-all">
+              <h4 className="font-semibold text-slate-800 mb-1">Оплата ночных часов в 2026 году</h4>
+              <p className="text-xs text-slate-500">Постановление №436, формула расчёта 20%.</p>
+            </a>
+            <a href="/blog/raschet-zarplaty-pri-smennom-grafike" className="block p-4 border border-slate-100 rounded-xl hover:border-brand-300 hover:shadow-md transition-all">
+              <h4 className="font-semibold text-slate-800 mb-1">Как рассчитать зарплату при сменном графике</h4>
+              <p className="text-xs text-slate-500">Формулы, часовые ставки и наглядные примеры.</p>
+            </a>
+            <a href="/blog/kak-sostavit-grafik-smen-na-mesyac" className="block p-4 border border-slate-100 rounded-xl hover:border-brand-300 hover:shadow-md transition-all">
+              <h4 className="font-semibold text-slate-800 mb-1">Как составить график смен на месяц</h4>
+              <p className="text-xs text-slate-500">Пошаговая инструкция из 6 шагов.</p>
+            </a>
+          </div>
+        </div>
+      </section>
 
-      
+      <SeoLandingBlock />
+
       {/* Блок перелинковки на лендинги */}
       <section className="max-w-7xl w-full mx-auto px-4 pb-10">
         <div className="bg-slate-50 rounded-2xl border border-slate-200 p-6">
@@ -316,91 +339,91 @@ export default function LandingPage() {
           <div className="flex flex-wrap gap-2">
             
               <a 
-                href="/grafik-2-2/index.html" 
+                href="/grafik-2-2/" 
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
                 График 2/2
               </a>
             
               <a 
-                href="/grafik-3-3/index.html" 
+                href="/grafik-3-3/" 
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
                 График 3/3
               </a>
             
               <a 
-                href="/grafik-sutki-cherez-troe/index.html" 
+                href="/grafik-sutki-cherez-troe/" 
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
                 Сутки через трое (1/3)
               </a>
             
               <a 
-                href="/grafik-sutki-cherez-sutki/index.html" 
+                href="/grafik-sutki-cherez-sutki/" 
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
                 Сутки через сутки (1/1)
               </a>
             
               <a 
-                href="/grafik-sutki-cherez-dvoe/index.html" 
+                href="/grafik-sutki-cherez-dvoe/" 
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
                 Сутки через двое (1/2)
               </a>
             
               <a 
-                href="/grafik-5-2/index.html" 
+                href="/grafik-5-2/" 
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
                 График 5/2
               </a>
             
               <a 
-                href="/grafik-4-4/index.html" 
+                href="/grafik-4-4/" 
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
                 График 4/4
               </a>
             
               <a 
-                href="/grafik-den-noch-otspynoy-vyhodnoy/index.html" 
+                href="/grafik-den-noch-otsypnoy-vyhodnoy/" 
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
-                День-ночь-отспной-выходной
+                День-ночь-отсыпной-выходной
               </a>
             
               <a 
-                href="/grafik-2-dnya-2-nochi/index.html" 
+                href="/grafik-2-dnya-2-nochi/" 
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
                 2 дня / 2 ночи / 2 выходных
               </a>
             
               <a 
-                href="/grafik-nochnye-2-2/index.html" 
+                href="/grafik-nochnye-2-2/" 
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
                 Только ночные 2/2
               </a>
             
               <a 
-                href="/grafik-2-2-3/index.html" 
+                href="/grafik-2-2-3/" 
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
                 График 2/2/3
               </a>
             
               <a 
-                href="/grafik-6-1/index.html" 
+                href="/grafik-6-1/" 
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
                 График 6/1
               </a>
             
               <a 
-                href="/grafik-5-5/index.html" 
+                href="/grafik-5-5/" 
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
                 График 5/5
