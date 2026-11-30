@@ -361,7 +361,7 @@ export default function CalculatorPage() {
     const monthlyData = [];
 
     const empsToCalculate = selectedYearEmpId === "all" ? employees : employees.filter(e => e.id === selectedYearEmpId);
-    if (empsToCalculate.length === 0) return { totalShifts: 0, totalHours: 0, totalNightShifts: 0, totalCost: 0, monthlyData: [] };
+    if (empsToCalculate.length === 0) return { totalShifts: 0, totalHours: 0, totalNightShifts: 0, totalNightBonus: 0, totalHolidayBonus: 0, totalCost: 0, monthlyData: [] };
 
     for (let m = 0; m < 12; m++) {
       let mShifts = 0, mHours = 0, mNightShifts = 0, mNightBonus = 0, mHolidayBonus = 0, mCost = 0;

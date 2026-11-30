@@ -1,8 +1,8 @@
 import { useEffect, useState, lazy, Suspense } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import {
   LayoutDashboard, Bell, Calendar, Palmtree, BarChart3,
-  ArrowRightLeft, FileText, FileSpreadsheet, Sparkles, Loader2,
+  ArrowRightLeft, FileText, FileSpreadsheet, Sparkles, Loader2, ArrowRight,
 } from "lucide-react";
 
 import { trackEvent } from "../lib/metrika";
@@ -144,6 +144,18 @@ export default function LandingPage() {
       <main>
         {/* 1. Hero (Мгновенная загрузка) */}
         <HeroSection onCtaClick={() => handleRegisterClick("hero")} />
+        {/* Баннер калькулятора */}
+        <section className="max-w-7xl mx-auto px-4 py-8 relative z-10">
+          <div className="bg-gradient-to-r from-brand-50 to-violet-50 rounded-2xl border border-brand-100 p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between shadow-sm gap-6">
+            <div className="text-center md:text-left">
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 mb-2">Не знаете, какой график выбрать?</h2>
+              <p className="text-slate-600">Рассчитайте график 2/2, 3/3 или 5/2 в нашем калькуляторе за 1 минуту без регистрации.</p>
+            </div>
+            <Link to="/calc" className="shrink-0 bg-brand-600 text-white px-6 py-3.5 rounded-xl font-semibold shadow-md hover:bg-brand-700 transition-colors flex items-center gap-2">
+              Проверить свой график <ArrowRight className="w-5 h-5" />
+            </Link>
+          </div>
+        </section>
         <Reveal><TrustBar /></Reveal>
         <Reveal><div id="reviews"><SocialProof /></div></Reveal>
         <Reveal><div id="features"><FeaturesOverview /></div></Reveal>
@@ -318,23 +330,23 @@ export default function LandingPage() {
       {/* Блок полезных статей */}
       <section className="max-w-7xl w-full mx-auto px-4 pb-10">
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <h3 className="text-lg font-bold text-slate-900 mb-4">Полезные статьи по ТК РФ</h3>
+          <h3 className="text-lg font-bold text-slate-900 mb-4">Полезные статьи</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <a href="/blog/kak-izmenit-grafik-raboty-sotrudnikov" className="block p-4 border border-slate-100 rounded-xl hover:border-brand-300 hover:shadow-md transition-all">
-              <h4 className="font-semibold text-slate-800 mb-1">Как изменить график работы сотрудников</h4>
-              <p className="text-xs text-slate-500">Уведомление за месяц, отличие ст. 103 от ст. 74.</p>
-            </a>
-            <a href="/blog/oplata-nochnyh-chasov-v-2026" className="block p-4 border border-slate-100 rounded-xl hover:border-brand-300 hover:shadow-md transition-all">
-              <h4 className="font-semibold text-slate-800 mb-1">Оплата ночных часов в 2026 году</h4>
-              <p className="text-xs text-slate-500">Постановление №436, формула расчёта 20%.</p>
-            </a>
-            <a href="/blog/raschet-zarplaty-pri-smennom-grafike" className="block p-4 border border-slate-100 rounded-xl hover:border-brand-300 hover:shadow-md transition-all">
-              <h4 className="font-semibold text-slate-800 mb-1">Как рассчитать зарплату при сменном графике</h4>
-              <p className="text-xs text-slate-500">Формулы, часовые ставки и наглядные примеры.</p>
+            <a href="/blog/kakoi-grafik-smen-vybrat" className="block p-4 border border-slate-100 rounded-xl hover:border-brand-300 hover:shadow-md transition-all">
+              <h4 className="font-semibold text-slate-800 mb-1">Какой график смен выбрать</h4>
+              <p className="text-xs text-slate-500">Сравнение 2/2, 3/3, 5/2: плюсы и минусы</p>
             </a>
             <a href="/blog/kak-sostavit-grafik-smen-na-mesyac" className="block p-4 border border-slate-100 rounded-xl hover:border-brand-300 hover:shadow-md transition-all">
               <h4 className="font-semibold text-slate-800 mb-1">Как составить график смен на месяц</h4>
-              <p className="text-xs text-slate-500">Пошаговая инструкция из 6 шагов.</p>
+              <p className="text-xs text-slate-500">6 шагов: норма часов, отпуска, ошибки</p>
+            </a>
+            <a href="/blog/grafik-smen-v-excel-shablon" className="block p-4 border border-slate-100 rounded-xl hover:border-brand-300 hover:shadow-md transition-all">
+              <h4 className="font-semibold text-slate-800 mb-1">График смен в Excel: шаблон</h4>
+              <p className="text-xs text-slate-500">Бесплатный шаблон и его пределы</p>
+            </a>
+            <a href="/blog/skolko-smen-v-mesyace-pri-grafike-2-2" className="block p-4 border border-slate-100 rounded-xl hover:border-brand-300 hover:shadow-md transition-all">
+              <h4 className="font-semibold text-slate-800 mb-1">Сколько смен при графике 2/2</h4>
+              <p className="text-xs text-slate-500">Таблица по месяцам 2026 года</p>
             </a>
           </div>
         </div>

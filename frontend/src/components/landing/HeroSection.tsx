@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, Link } from "react-router-dom";
 import { ArrowRight, Sparkles, Check } from "lucide-react";
 import { trackEvent } from "../../lib/metrika";
 
@@ -166,6 +166,12 @@ export default function HeroSection({ onCtaClick }: Props) {
                 Начать бесплатно
                 <ArrowRight className="w-4 h-4" />
               </button>
+              <Link
+                to="/calc"
+                className="w-full sm:w-auto inline-flex items-center justify-center px-6 py-3.5 bg-white border-2 border-brand-600 text-brand-700 hover:bg-brand-50 rounded-xl text-base font-semibold shadow-sm transition-all"
+              >
+                Рассчитать график
+              </Link>
               <a
                 href="#dashboard-demo"
                 className="w-full sm:w-auto inline-flex items-center justify-center px-6 py-3.5 text-slate-700 hover:bg-slate-100 rounded-xl text-base font-medium transition-colors"

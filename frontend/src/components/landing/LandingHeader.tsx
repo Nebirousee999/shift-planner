@@ -6,6 +6,8 @@ import { useAuth } from "../../store/auth";
 const NAV_LINKS = [
   { href: "#features", label: "Возможности" },
   { href: "#how", label: "Как работает" },
+  { href: "/calc", label: "Калькулятор" },
+  { href: "/demo/dashboard", label: "Демо" },
   { href: "#pricing", label: "Тарифы" },
   { href: "#faq", label: "Вопросы" },
 ];
@@ -37,6 +39,7 @@ export default function LandingHeader({ onStartGuest }: { onStartGuest?: (source
   // Обновленная функция скролла
   const scrollTo = (href: string) => {
     setMobileOpen(false);
+    if (href.startsWith("/")) { navigate(href); return; }
     const isHomePage = pathname === "/" || pathname === "/welcome";
 
     if (isHomePage) {

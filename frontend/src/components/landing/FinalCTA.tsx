@@ -1,4 +1,5 @@
 import { ArrowRight, Check } from "lucide-react";
+import { Link } from "react-router-dom";
 
 type Props = {
   onCtaClick?: () => void;
@@ -23,13 +24,21 @@ export default function FinalCTA({ onCtaClick }: Props) {
               Первые 3 сотрудника бесплатно.
             </p>
 
-            <button
-              onClick={onCtaClick}
-              className="inline-flex items-center gap-2 px-8 py-4 bg-white text-brand-700 rounded-xl hover:bg-slate-100 text-base font-semibold shadow-lg transition-all"
-            >
-              Начать бесплатно
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            <div className="flex flex-col sm:flex-row justify-center items-center gap-4 mb-6">
+              <button
+                onClick={onCtaClick}
+                className="inline-flex items-center gap-2 px-8 py-4 bg-white text-brand-700 rounded-xl hover:bg-slate-100 text-base font-semibold shadow-lg transition-all w-full sm:w-auto"
+              >
+                Начать бесплатно
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <Link
+                to="/calc"
+                className="inline-flex items-center gap-2 px-8 py-4 bg-brand-800 text-white border border-brand-500 rounded-xl hover:bg-brand-900 text-base font-semibold shadow-lg transition-all w-full sm:w-auto"
+              >
+                Рассчитать свой график
+              </Link>
+            </div>
 
             <ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-white/80 mt-6">
               <li className="flex items-center gap-1.5">

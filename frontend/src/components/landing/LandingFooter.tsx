@@ -5,26 +5,28 @@ const COLUMNS = [
   {
     title: "Продукт",
     links: [
-      { label: "Возможности", href: "#features" },
-      { label: "Тарифы", href: "#pricing" },
-      { label: "Вопросы", href: "#faq" },
-      { label: "Как работает", href: "#how" },
+      { label: "Возможности", href: "/#features" },
+        { label: "Калькулятор", href: "/calc" },
+        { label: "Демо-режим", href: "/demo/dashboard" },
+      { label: "Тарифы", href: "/#pricing" },
+      { label: "Вопросы", href: "/#faq" },
+      { label: "Как работает", href: "/#how" },
     ],
   },
   {
     title: "Статьи",
     links: [
-      { label: "Как составить график 2/2", href: "/blog/kak-sostavit-grafik-smen-na-mesyac" },
-      { label: "Сменный график по ТК РФ", href: "/blog/kak-izmenit-grafik-raboty-sotrudnikov" },
-      { label: "График смен в Excel", href: "/blog/raschet-zarplaty-pri-smennom-grafike" },
-      { label: "Заявление на смену графика", href: "/blog/oplata-nochnyh-chasov-v-2026" },
-    ],
+        { label: "Сколько смен при 2/2", href: "/blog/skolko-smen-v-mesyace-pri-grafike-2-2" },
+        { label: "Оплата ночных часов", href: "/blog/oplata-nochnyh-chasov-v-2026" },
+        { label: "Какой график выбрать", href: "/blog/kakoi-grafik-smen-vybrat" },
+        { label: "Табель Т-13", href: "/blog/tabel-ucheta-rabochego-vremeni-smennyi-grafik" },
+      ],
   },
   {
     title: "Компания",
     links: [
       { label: "О нас", href: "/about" },
-      { label: "Контакты", href: "#support" },
+      { label: "Контакты", href: "/#support" },
     ],
   },
   {
@@ -42,16 +44,17 @@ export default function LandingFooter() {
   const { pathname } = useLocation();
 
   const scrollTo = (href: string) => {
-    if (href === "#support") {
+    if (href === "/#support" || href === "#support") {
       window.dispatchEvent(new Event("open-support-chat"));
       return;
     }
-    if (href.startsWith("#") && href.length > 1) {
+    if (href.includes("#")) {
+      const hash = href.substring(href.indexOf("#"));
       const isHomePage = pathname === "/" || pathname === "/welcome";
       if (isHomePage) {
-        document.querySelector(href)?.scrollIntoView({ behavior: "smooth" });
+        document.querySelector(hash)?.scrollIntoView({ behavior: "smooth" });
       } else {
-        navigate("/", { state: { scrollTo: href } });
+        navigate("/", { state: { scrollTo: hash } });
       }
     }
   };
@@ -79,7 +82,7 @@ export default function LandingFooter() {
               <ul className="space-y-2">
                 {col.links.map((l) => (
                   <li key={l.label}>
-                    {l.href.startsWith("#") ? (
+                    {l.href.includes("#") ? (
                       <a
                         href={l.href}
                         onClick={(e) => {

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, Navigate } from "react-router-dom";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import LandingHeader from "../components/landing/LandingHeader";
 import LandingFooter from "../components/landing/LandingFooter";
@@ -20,6 +20,7 @@ export default function BlogArticlePage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const meta = blogArticles.find((a) => a.slug === slug);
+  
 
     useEffect(() => {
     if (!slug) return;
@@ -57,6 +58,16 @@ export default function BlogArticlePage() {
       linkCanonical.setAttribute("href", `https://shift-planner.ru/blog/${slug}`);
       document.head.appendChild(linkCanonical);
 
+      // Обновляем OG-теги для SPA
+      const setMeta = (property: string, content: string) => {
+        const el = document.querySelector(`meta[property="${property}"]`);
+        if (el) el.setAttribute('content', content);
+      };
+      setMeta('og:title', articleInfo.title);
+      setMeta('og:description', articleInfo.description);
+      setMeta('og:url', `https://shift-planner.ru/blog/${slug}`);
+
+
       const scriptArticle = document.createElement("script");
       scriptArticle.type = "application/ld+json";
       scriptArticle.innerHTML = JSON.stringify(jsonLdArticle);
@@ -71,6 +82,10 @@ export default function BlogArticlePage() {
       };
     }
   }, [slug]);
+
+  if (!meta) {
+    return <Navigate to="/blog" replace />;
+  }
 
     const handleRegisterClick = async (source: string, target: string = "/demo/dashboard") => {
     trackEvent("CTA_click", { source });
@@ -176,7 +191,7 @@ export default function BlogArticlePage() {
 
             <h2 className={h2Class}>Что делать, если сотрудник против?</h2>
             <p className={pClass}>
-              Если меняется график сменности (ст. 103), согласие сотрудника обычно не требуется, достаточно ознакомления. Если же меняется режим работы (ст. 74), а сотрудник отказывается — работодатель обязан предложить ему другую должность. При отсутствии вакансий или отказе — трудовой договор прекращается по п. 7 ч. 1 ст. 77 ТК РФ.
+              Если меняется <Link to="/blog/grafik-smennosti-po-tk-rf" className={linkClass}>график сменности (ст. 103)</Link>, согласие сотрудника обычно не требуется, достаточно ознакомления. Если же меняется режим работы (ст. 74), а сотрудник отказывается — работодатель обязан предложить ему другую должность. При отсутствии вакансий или отказе — трудовой договор прекращается по п. 7 ч. 1 ст. 77 ТК РФ.
             </p>
 
             <h2 className={h2Class}>Как автоматизировать ознакомление?</h2>
@@ -213,12 +228,12 @@ export default function BlogArticlePage() {
 
             <h2 className={h2Class}>Ночная смена в праздничный день</h2>
             <p className={pClass}>
-              Согласно ст. 153 ТК РФ, работа в праздничный день оплачивается минимум в двойном размере. При этом доплата за ночное время <b>не отменяется</b> и не «поглощается» двойной оплатой. Обе выплаты должны быть начислены отдельно.
+              Согласно ст. 153 ТК РФ, <Link to="/blog/rabota-v-praznichnye-dni-pri-smennom-grafike" className={linkClass}>работа в праздничный день</Link> оплачивается минимум в двойном размере. При этом доплата за ночное время <b>не отменяется</b> и не «поглощается» двойной оплатой. Обе выплаты должны быть начислены отдельно.
             </p>
 
             <h2 className={h2Class}>Посчитайте ночные в калькуляторе</h2>
             <p className={pClass}>
-              В <Link to="/calc" className={linkClass}>калькуляторе графика смен</Link> можно задать процент доплаты за ночные (по умолчанию 20%) и система сама посчитает ночные часы по каждому сотруднику, а также выгрузит табель в Excel.
+              Подробнее о том, как строить смены, читайте в статье <Link to="/blog/nochnye-smeny-kak-organizovat" className={linkClass}>«Ночные смены: как организовать»</Link>. А посчитать часы можно в <Link to="/calc" className={linkClass}>калькуляторе графика смен</Link>, где можно задать процент доплаты за ночные (по умолчанию 20%) и система сама посчитает ночные часы по каждому сотруднику, а также выгрузит табель в Excel.
             </p>
           </>
         );
@@ -261,12 +276,12 @@ export default function BlogArticlePage() {
 
             <h2 className={h2Class}>Сравнение: 2/2 vs 5/2</h2>
             <p className={pClass}>
-              При графике 2/2 сотрудник часто работает по 12 часов. В месяце выходит 15 смен (180 часов). При ставке 300 ₽/час он заработает <b>54 000 ₽</b>. При стандартной пятидневке (5/2) в месяце около 22 дней по 8 часов (176 часов) — при той же ставке выйдет <b>52 800 ₽</b>.
+              При <Link to="/blog/skolko-smen-v-mesyace-pri-grafike-2-2" className={linkClass}>графике 2/2</Link> сотрудник часто работает по 12 часов. В месяце выходит 15 смен (180 часов). При ставке 300 ₽/час он заработает <b>54 000 ₽</b>. При стандартной пятидневке (5/2) в месяце около 22 дней по 8 часов (176 часов) — при той же ставке выйдет <b>52 800 ₽</b>.
             </p>
 
             <h2 className={h2Class}>Не считайте руками</h2>
             <p className={pClass}>
-              В <Link to="/calc" className={linkClass}>калькуляторе графика смен</Link> вы выбираете цикл, ставку и надбавки. Он моментально выдаёт затраты на месяц, а в разделе «Табель» формируется готовая форма для бухгалтерии.
+              А если у вас есть переработки, не забудьте про <Link to="/blog/sverhurochnye-pri-smennom-grafike-2026" className={linkClass}>сверхурочные</Link>. В <Link to="/calc" className={linkClass}>калькуляторе графика смен</Link> вы выбираете цикл, ставку и надбавки. Он моментально выдаёт затраты на месяц, а в разделе «Табель» формируется готовая форма для бухгалтерии.
             </p>
           </>
         );
@@ -284,8 +299,8 @@ export default function BlogArticlePage() {
             <h2 className={h2Class}>Пошаговая инструкция (6 шагов)</h2>
             <ol className={olClass}>
               <li><b>Определите режим работы:</b> Работаете ли вы круглосуточно? Сколько смен в день (2 или 3)?</li>
-              <li><b>Посчитайте людей:</b> Для графика 2/2 нужно минимум 4 человека (2 команды), чтобы обеспечить непрерывность.</li>
-              <li><b>Распределите норму:</b> Используйте суммированный учёт (ст. 104 ТК РФ), чтобы переработки в одном месяце компенсировались отдыхом в другом.</li>
+              <li><b>Посчитайте людей:</b> Для графика 2/2 нужно минимум 4 человека (2 команды). Подробнее о схемах читайте в статье <Link to="/blog/grafik-smen-dlya-2-3-4-sotrudnikov" className={linkClass}>«График смен для 2, 3 и 4 сотрудников»</Link>.</li>
+              <li><b>Распределите норму:</b> Используйте <Link to="/blog/summirovanny-uchet-rabochego-vremeni" className={linkClass}>суммированный учёт (ст. 104 ТК РФ)</Link>, чтобы переработки в одном месяце компенсировались отдыхом в другом.</li>
               <li><b>Учтите отпуска и больничные:</b> Заранее отметьте утвержденные отпуска и заложите резервного сотрудника.</li>
               <li><b>Проверьте ТК РФ:</b> Отдых между сменами должен быть не менее двойной продолжительности рабочего времени (ст. 108 ТК РФ), а в неделю — не менее 42 часов непрерывного отдыха (ст. 110 ТК РФ). Две смены подряд запрещены.</li>
               <li><b>Ознакомьте за месяц:</b> Согласно ст. 103 ТК РФ, сотрудники должны расписаться за месяц до ввода графика.</li>
@@ -352,7 +367,7 @@ export default function BlogArticlePage() {
             <p className={pClass}><b>Пример:</b> 150 сверхурочных часов за год = 120 по стандартной шкале (2 часа в 1,5, остальные в 2) + 30 в двойном размере.</p>
 
             <h2 className={h2Class}>Как считать при суммированном учёте</h2>
-            <p className={pClass}>Переработка определяется только по окончании учётного периода. Нельзя считать сверхурочные каждый месяц или неделю. Необходимо сравнить фактически отработанное время с нормой по производственному календарю за этот же период (письмо Минтруда №14-1/ООГ-6854).</p>
+            <p className={pClass}><Link to="/blog/summirovanny-uchet-rabochego-vremeni" className={linkClass}>Переработка определяется только по окончании учётного периода</Link>. Нельзя считать сверхурочные каждый месяц или неделю. Необходимо сравнить фактически отработанное время с нормой по производственному календарю за этот же период (письмо Минтруда №14-1/ООГ-6854).</p>
 
             <h2 className={h2Class}>Особые категории</h2>
             <p className={pClass}>Предпенсионеры и работники с вредными условиями 3.1–3.2 класса могут привлекаться к сверхурочным только с их письменного согласия и при наличии медицинского заключения.</p>
@@ -459,7 +474,7 @@ export default function BlogArticlePage() {
             <p className={pClass}>Работникам с окладом за работу в праздник сверх оклада начисляется одинарная дневная/часовая ставка, если работа была в пределах месячной нормы, и двойная — если смена вышла за норму. Итоговая оплата в обоих случаях — не менее двойной.</p>
 
             <h2 className={h2Class}>Праздничный + ночной = две доплаты</h2>
-            <p className={pClass}>Надбавки не «поглощают» друг друга. Если сотрудник работает ночью в праздник, ему положены обе доплаты: и за ночные часы (не менее 20%), и за праздничные (двойная оплата).</p>
+            <p className={pClass}>Надбавки не «поглощают» друг друга. Если сотрудник работает ночью в праздник, ему положены <Link to="/blog/oplata-nochnyh-chasov-v-2026" className={linkClass}>обе доплаты</Link>: и за ночные часы (не менее 20%), и за праздничные (двойная оплата).</p>
 
             <h2 className={h2Class}>Праздничный при суммированном учёте</h2>
             <p className={pClass}>Если смена в пределах месячной нормы: вся смена в двойном. Если смена выходит за норму — двойная оплата только за часть смены, выпавшую на праздник. (Пример: смена 12 часов, из них 4 часа в праздник — 4 часа в двойном, 8 в обычном).</p>
@@ -490,7 +505,7 @@ export default function BlogArticlePage() {
             <h2 className={h2Class}>Пять требований ТК РФ к графику</h2>
             <ol className={olClass}>
               <li>Учёт мнения профсоюза (ст. 372 ТК РФ).</li>
-              <li>Ознакомление работников под роспись не позднее чем за 1 месяц до введения (ч. 4 ст. 103).</li>
+              <li><Link to="/blog/kak-izmenit-grafik-raboty-sotrudnikov" className={linkClass}>Ознакомление работников под роспись</Link> не позднее чем за 1 месяц до введения (ч. 4 ст. 103).</li>
               <li>Запрет работы две смены подряд.</li>
               <li>Соблюдение нормы 40 часов в неделю (для сменных — через суммированный учёт).</li>
               <li>График является приложением к коллективному договору (если он есть).</li>
@@ -540,7 +555,7 @@ export default function BlogArticlePage() {
             </ul>
 
             <h2 className={h2Class}>Когда переходить в сервис</h2>
-            <p className={pClass}>Если у вас до 3 человек и неизменный цикл — Excel справится. Но как только появляются ночные смены, несколько точек или текучка — автоматизация окупается в первый же месяц, экономя вам нервы.</p>
+            <p className={pClass}>Если у вас до 3 человек и неизменный цикл — Excel справится. Но если людей больше, лучше сразу освоить <Link to="/blog/kak-sostavit-grafik-smen-na-mesyac" className={linkClass}>составление графика на месяц</Link> в сервисе. Но как только появляются ночные смены, несколько точек или текучка — автоматизация окупается в первый же месяц, экономя вам нервы.</p>
             
             <div className="bg-brand-50 p-6 rounded-2xl text-center mb-8">
               <p className="text-brand-900 font-medium mb-3">Попробуйте автоматический планировщик</p>
@@ -602,7 +617,7 @@ export default function BlogArticlePage() {
             </div>
 
             <h2 className={h2Class}>Как отразить ночную смену</h2>
-            <p className={pClass}>Смена 20:00–08:00 разбивается в табеле на две строки: с 20:00 до 22:00 — код «Я» (2 часа), с 22:00 до 06:00 — код «Н» (8 часов), с 06:00 до 08:00 — снова «Я» (2 часа). Итого 4 часа дневных и 8 ночных.</p>
+            <p className={pClass}>Смена 20:00–08:00 разбивается в табеле на две строки (подробнее о <Link to="/blog/oplata-nochnyh-chasov-v-2026" className={linkClass}>ночных часах</Link>): с 20:00 до 22:00 — код «Я» (2 часа), с 22:00 до 06:00 — код «Н» (8 часов), с 06:00 до 08:00 — снова «Я» (2 часа). Итого 4 часа дневных и 8 ночных.</p>
 
             <h2 className={h2Class}>Частые ошибки</h2>
             <ul className={ulClass}>
@@ -668,7 +683,7 @@ export default function BlogArticlePage() {
         return (
           <>
             <div className="bg-blue-50 border-l-4 border-blue-500 p-4 rounded-r-xl mb-8">
-              <p className="text-blue-900 font-medium m-0"><b>Быстрый ответ:</b> При 2/2 со сменой 12 часов — 15 смен (180 часов). Норма часов по производственному календарю меняется от месяца к месяцу (151–184 ч), поэтому при фиксированном графике половина месяцев даёт переработку — её закрывает суммированный учёт.</p>
+              <p className="text-blue-900 font-medium m-0"><b>Быстрый ответ:</b> При <a href="/grafik-2-2/" className={linkClass}>графике 2/2</a> со сменой 12 часов — 15 смен (180 часов). Норма часов по производственному календарю меняется от месяца к месяцу (151–184 ч), поэтому при фиксированном графике половина месяцев даёт переработку — её закрывает суммированный учёт.</p>
             </div>
 
             <h2 className={h2Class}>Таблица: смены и часы по месяцам 2026</h2>
@@ -760,7 +775,7 @@ export default function BlogArticlePage() {
             {meta?.title || "Статья"}
           </h1>
           <div className="text-sm font-medium text-slate-400 mb-8 pb-8 border-b border-slate-100 flex items-center gap-4">
-            {meta?.date ? new Date(meta.date).toLocaleDateString("ru-RU") : ""}
+            {meta?.date ? new Date(meta.date).toLocaleDateString("ru-RU") : ""} {meta?.readTime && `· ${meta.readTime}`}
           </div>
           
           <div className="animate-fade-in text-slate-800">
@@ -768,18 +783,7 @@ export default function BlogArticlePage() {
           </div>
         </article>
 
-                <div className="mt-16 mb-8">
-          <h3 className="text-2xl font-bold text-slate-900 mb-4">Читайте также</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {blogArticles.filter(a => a.slug !== slug).map((info) => (
-              <Link key={info.slug} to={`/blog/${info.slug}`} className="block p-4 border border-slate-200 rounded-xl hover:border-brand-300 hover:shadow-md transition-all bg-white">
-                <h4 className="font-semibold text-slate-800 mb-1">{info.title}</h4>
-                <p className="text-xs text-slate-500">{info.description}</p>
-              </Link>
-            ))}
-          </div>
-        </div>
-
+                {/* Финальный CTA (теперь идет первым) */}
         <div className="mt-16 p-8 sm:p-10 bg-gradient-to-br from-brand-600 to-brand-700 rounded-3xl text-center shadow-xl shadow-brand-500/20 relative overflow-hidden">
           <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 rounded-full blur-2xl pointer-events-none" />
           <h3 className="text-2xl font-bold text-white mb-3 relative z-10">Устали считать смены вручную?</h3>
@@ -788,6 +792,42 @@ export default function BlogArticlePage() {
             <CheckCircle2 className="w-5 h-5" /> Создать график бесплатно
           </button>
         </div>
+
+        {/* Читайте также (только релевантные) */}
+        {meta?.related && meta.related.length > 0 && (
+          <div className="mt-16 mb-8">
+            <h3 className="text-2xl font-bold text-slate-900 mb-4">Читайте также</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {meta.related.map(relSlug => {
+                // Если это паттерн (статическая страница)
+                if (relSlug.startsWith("grafik-")) {
+                  const patternTitles: Record<string, string> = {
+                    "grafik-2-2": "График смен 2/2: календарь на 2026 год",
+                    "grafik-nochnye-2-2": "Только ночные смены 2/2",
+                    "grafik-den-noch-otsypnoy-vyhodnoy": "График день-ночь-отсыпной-выходной",
+                    "grafik-3-3": "График смен 3/3"
+                  };
+                  const title = patternTitles[relSlug] || "График смен";
+                  return (
+                    <a key={relSlug} href={`/${relSlug}/`} className="block p-4 border border-slate-200 rounded-xl hover:border-brand-300 hover:shadow-md transition-all bg-white">
+                      <h4 className="font-semibold text-slate-800 mb-1">{title}</h4>
+                      <p className="text-xs text-slate-500">Посмотреть календарь и расчёт часов</p>
+                    </a>
+                  );
+                }
+                // Если это статья
+                const articleInfo = blogArticles.find(a => a.slug === relSlug);
+                if (!articleInfo) return null;
+                return (
+                  <Link key={relSlug} to={`/blog/${relSlug}`} className="block p-4 border border-slate-200 rounded-xl hover:border-brand-300 hover:shadow-md transition-all bg-white">
+                    <h4 className="font-semibold text-slate-800 mb-1">{articleInfo.title}</h4>
+                    <p className="text-xs text-slate-500">{articleInfo.description}</p>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </main>
       <LandingFooter />
     </div>

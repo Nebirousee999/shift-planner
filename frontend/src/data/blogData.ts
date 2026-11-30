@@ -4,15 +4,17 @@ export type BlogArticle = {
   description: string;
   date: string;
   readTime: string;
+  related: string[];
 };
 
-export const blogArticles = [
+export const blogArticles: BlogArticle[] = [
   {
     slug: "kak-izmenit-grafik-raboty-sotrudnikov",
     title: "Как изменить график работы сотрудников: уведомление за месяц",
     description: "Смена графика по ТК РФ: уведомление за месяц, отличие ст. 103 от ст. 74, образец уведомления и что делать, если сотрудник против.",
     date: "2026-11-28",
     readTime: "8 мин",
+    related: ["grafik-smennosti-po-tk-rf", "kak-sostavit-grafik-smen-na-mesyac"]
   },
   {
     slug: "oplata-nochnyh-chasov-v-2026",
@@ -20,6 +22,7 @@ export const blogArticles = [
     description: "Как считать доплату за ночные часы по новому Постановлению №436 (вместо №554). Формулы, примеры расчёта и ночная смена в праздник.",
     date: "2026-11-28",
     readTime: "6 мин",
+    related: ["nochnye-smeny-kak-organizovat", "rabota-v-praznichnye-dni-pri-smennom-grafike", "grafik-nochnye-2-2", "grafik-den-noch-otsypnoy-vyhodnoy"]
   },
   {
     slug: "raschet-zarplaty-pri-smennom-grafike",
@@ -27,6 +30,7 @@ export const blogArticles = [
     description: "Расчёт часовой ставки из оклада, оплата ночных, праздничных и сверхурочных при сменном графике. Наглядные примеры с числами.",
     date: "2026-11-28",
     readTime: "7 мин",
+    related: ["skolko-smen-v-mesyace-pri-grafike-2-2", "sverhurochnye-pri-smennom-grafike-2026"]
   },
   {
     slug: "kak-sostavit-grafik-smen-na-mesyac",
@@ -34,14 +38,15 @@ export const blogArticles = [
     description: "6 шагов для составления графика смен, как учесть норму часов и отпуска, типичные ошибки и современная автоматизация.",
     date: "2026-11-28",
     readTime: "5 мин",
+    related: ["grafik-smen-dlya-2-3-4-sotrudnikov", "kakoi-grafik-smen-vybrat", "grafik-smen-v-excel-shablon"]
   },
-
   {
     slug: "sverhurochnye-pri-smennom-grafike-2026",
     title: "Сверхурочные при сменном графике в 2026 году: лимиты и оплата",
     description: "Новые правила с 1 сентября 2026: лимит 120 и 240 часов, оплата с 121-го часа в двойном размере. Как считать при суммированном учёте.",
     date: "2026-11-29",
     readTime: "7 мин",
+    related: ["summirovanny-uchet-rabochego-vremeni", "skolko-smen-v-mesyace-pri-grafike-2-2"]
   },
   {
     slug: "summirovanny-uchet-rabochego-vremeni",
@@ -49,6 +54,7 @@ export const blogArticles = [
     description: "Когда вводится суммированный учёт, как выбрать учётный период до года, как считать переработки и недоработки по итогам периода.",
     date: "2026-11-29",
     readTime: "6 мин",
+    related: ["sverhurochnye-pri-smennom-grafike-2026", "rabota-v-praznichnye-dni-pri-smennom-grafike"]
   },
   {
     slug: "rabota-v-praznichnye-dni-pri-smennom-grafike",
@@ -56,6 +62,7 @@ export const blogArticles = [
     description: "Двойная оплата или отгул, как считать праздник при суммированном учёте, кому нужно согласие. Примеры расчёта.",
     date: "2026-11-29",
     readTime: "6 мин",
+    related: ["oplata-nochnyh-chasov-v-2026", "tabel-ucheta-rabochego-vremeni-smennyi-grafik"]
   },
   {
     slug: "grafik-smennosti-po-tk-rf",
@@ -63,6 +70,7 @@ export const blogArticles = [
     description: "Что такое сменная работа, пять требований ТК РФ к графику сменности, образец, штрафы за нарушение.",
     date: "2026-11-29",
     readTime: "8 мин",
+    related: ["kak-izmenit-grafik-raboty-sotrudnikov", "kak-sostavit-grafik-smen-na-mesyac"]
   },
   {
     slug: "grafik-smen-v-excel-shablon",
@@ -70,6 +78,7 @@ export const blogArticles = [
     description: "Бесплатный шаблон графика смен, пошаговая настройка таблицы и честный разбор, при какой численности Excel ломается.",
     date: "2026-11-29",
     readTime: "5 мин",
+    related: ["kak-sostavit-grafik-smen-na-mesyac", "grafik-smen-dlya-2-3-4-sotrudnikov"]
   },
   {
     slug: "grafik-smen-dlya-2-3-4-sotrudnikov",
@@ -77,6 +86,7 @@ export const blogArticles = [
     description: "Как раскидать смены на маленькую команду: схемы для 2, 3, 4 и 5–6 сотрудников, таблицы на месяц, когда непрерывный режим невозможен.",
     date: "2026-11-29",
     readTime: "7 мин",
+    related: ["kak-sostavit-grafik-smen-na-mesyac", "grafik-2-2"]
   },
   {
     slug: "tabel-ucheta-rabochego-vremeni-smennyi-grafik",
@@ -84,6 +94,7 @@ export const blogArticles = [
     description: "Как заполнять Т-13 при сменном графике, коды обозначений (Я, Н, РВ, ОТ, Б), как отражать ночную смену, частые ошибки.",
     date: "2026-11-29",
     readTime: "6 мин",
+    related: ["kak-sostavit-grafik-smen-na-mesyac", "oplata-nochnyh-chasov-v-2026"]
   },
   {
     slug: "kakoi-grafik-smen-vybrat",
@@ -91,6 +102,7 @@ export const blogArticles = [
     description: "Сравнение всех популярных графиков смен: смен и часов в месяц, плюсы и минусы, кому какой подходит. Таблица с расчётами.",
     date: "2026-11-29",
     readTime: "9 мин",
+    related: ["kak-sostavit-grafik-smen-na-mesyac", "grafik-2-2", "grafik-3-3"]
   },
   {
     slug: "skolko-smen-v-mesyace-pri-grafike-2-2",
@@ -98,6 +110,7 @@ export const blogArticles = [
     description: "Сколько смен и часов выходит при графике 2/2, 3/3 и сутки через трое по месяцам 2026 года. Таблица и расчёт переработки.",
     date: "2026-11-29",
     readTime: "5 мин",
+    related: ["grafik-2-2", "sverhurochnye-pri-smennom-grafike-2026"]
   },
   {
     slug: "nochnye-smeny-kak-organizovat",
@@ -105,5 +118,6 @@ export const blogArticles = [
     description: "Кому нельзя работать в ночь по ТК РФ, как чередовать ночные смены, доплата за ночь и 5 правил, чтобы команда не выгорела.",
     date: "2026-11-29",
     readTime: "6 мин",
-  },
+    related: ["oplata-nochnyh-chasov-v-2026", "grafik-nochnye-2-2", "grafik-den-noch-otsypnoy-vyhodnoy"]
+  }
 ];

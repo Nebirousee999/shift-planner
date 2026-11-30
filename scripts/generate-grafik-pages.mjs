@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // Генерирует 13 статичных страниц /grafik-* в frontend/public/ + sitemap.xml
-// Запуск из корня: node scripts/generate-grafik-pages.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,11 +12,20 @@ const now = new Date();
 const YEAR = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
 const LASTMOD = now.toISOString().slice(0, 10);
 
+// Читаем статьи для sitemap
+const blogDataPath = path.join(here, "..", "frontend", "src", "data", "blogData.ts");
+let blogSlugs = [];
+if (fs.existsSync(blogDataPath)) {
+  const blogSrc = fs.readFileSync(blogDataPath, "utf8");
+  blogSlugs = [...blogSrc.matchAll(/slug:\s*["']([^"']+)["']/g)].map(m => m[1]);
+}
+console.log("Found blog slugs:", blogSlugs.length);
+
 const MONTHS = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
 const DOW = ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 
 const PATTERNS = [
-  { slug: "grafik-2-2", cycle: "2/2", kind: "cycle", work: 2, off: 2, hours: 8,
+  { slug: "grafik-2-2", cycle: "2/2", kind: "cycle", work: 2, off: 2, hours: 12,
     name: "График смен 2/2",
     title: "График смен 2/2 на {Y} год — календарь, сколько смен и часов",
     desc: "Предрассчитанный график смен 2/2 на {Y} год: количество смен и часов, календарь на каждый месяц. Откройте калькулятор для расчёта зарплаты и ночных смен.",
@@ -195,7 +203,10 @@ function monthHtml(p, m) {
   let cells = "";
   for (let i = 0; i < startDow; i++) cells += '<div class="cell"></div>';
   for (let d = 1; d <= days; d++) {
-    const t = shiftType(p, new Date(YEAR, m, d));
+    let t = shiftType(p, new Date(YEAR, m, d));
+    if (t === "D") t = "w";
+    if (t === "N") t = "n";
+    if (t === "O") t = "o";
     cells += `<div class="cell ${t}" title="${d} ${MONTHS[m]}">${d}</div>`;
   }
   return `<div class="month"><h3>${MONTHS[m]} ${YEAR}</h3><div class="row">${DOW.map(x => `<div class="dow">${x}</div>`).join("")}</div><div class="row">${cells}</div></div>`;
@@ -242,7 +253,7 @@ function pageHtml(p) {
 </div></header>
 <main class="wrap">
   <h1>${p.name} на ${YEAR} год: календарь и сколько смен</h1>
-  <p class="lead">${p.intro}</p>
+  <p class="lead">${p.intro.replace(/\{Y\}/g, YEAR)}</p>
   <div class="stats">${stats}</div>
   <h2>Календарь на ${YEAR} год (старт цикла — 1 января)</h2>
   <div class="months">${MONTHS.map((_, m) => monthHtml(p, m)).join("\n")}</div>
@@ -251,9 +262,10 @@ function pageHtml(p) {
     ${night ? '<span><span class="dot" style="background:#1e293b"></span>Ночная смена</span>' : ""}
     <span><span class="dot" style="background:#f1f5f9;border:1px solid #e2e8f0"></span>Выходной</span>
   </div>
-  <h2>Особенности графика ${p.name}</h2>
-  <p>${p.intro}</p>
-  <ul>${p.features.map(f => `<li>${f}</li>`).join("")}</ul>
+  <h2>Особенности графика ${p.name.replace(/^График (смен )?/, '')}</h2>
+  <p>Этот формат удобно применять для команд, где требуется предсказуемый ритм работы и равномерное распределение нагрузки. График позволяет планировать выходные заранее и легко просчитывать бюджет на оплату труда. Используйте онлайн-калькулятор, чтобы подстроить параметры под свою команду.</p>
+  <ul>${p.features.map(f => `<li>${f.replace(/\{Y\}/g, YEAR)}</li>`).join("")}</ul>
+  <p>Читайте также: <a href="/blog/skolko-smen-v-mesyace-pri-grafike-2-2">Сколько смен при графике 2/2</a> и <a href="/blog/kakoi-grafik-smen-vybrat">Какой график смен выбрать</a>.</p>
   <p>Используйте <a href="/calc?cycle=${p.cycle}&start=${YEAR}-01-01">калькулятор графика смен</a>, чтобы рассчитать зарплату, ночные часы и затраты для своей команды — с точной датой старта цикла и выгрузкой в Excel.</p>
   <footer>
     <div style="font-size:12px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.08em;margin-bottom:14px">Другие графики смен</div>
@@ -267,7 +279,6 @@ function pageHtml(p) {
 // ── Генерация страниц ──
 fs.mkdirSync(OUT, { recursive: true });
 
-// Удаляем старую папку с опечаткой в URL, если вдруг осталась
 const typoDir = path.join(OUT, "grafik-den-noch-otspynoy-vyhodnoy");
 if (fs.existsSync(typoDir)) {
   fs.rmSync(typoDir, { recursive: true });
@@ -287,6 +298,7 @@ const urls = [
   { loc: `${DOMAIN}/calc`, pr: "0.9", freq: "weekly" },
   ...PATTERNS.map(p => ({ loc: `${DOMAIN}/${p.slug}/`, pr: "0.8", freq: "monthly" })),
   { loc: `${DOMAIN}/blog`, pr: "0.5", freq: "weekly" },
+  ...blogSlugs.map(slug => ({ loc: `${DOMAIN}/blog/${slug}`, pr: "0.6", freq: "monthly" })),
   { loc: `${DOMAIN}/about`, pr: "0.4", freq: "monthly" },
   { loc: `${DOMAIN}/privacy`, pr: "0.2", freq: "yearly" },
   { loc: `${DOMAIN}/terms`, pr: "0.2", freq: "yearly" },
