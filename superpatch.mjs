@@ -1,26 +1,37 @@
-// superpatch.mjs
-// Правка: Удаление onClick у ссылок на SEO-страницы (графики) в лендинге.
+import fs from "fs";
+import path from "path";
 
-import { readFileSync, writeFileSync, existsSync } from "fs";
-import { resolve } from "path";
-
-const filePath = resolve(process.cwd(), "frontend/src/pages/LandingPage.tsx");
-if (!existsSync(filePath)) {
+const filePath = path.resolve(process.cwd(), "frontend/vite.config.ts");
+if (!fs.existsSync(filePath)) {
   console.error(`✗ Файл не найден: ${filePath}`);
   process.exit(1);
 }
 
-let content = readFileSync(filePath, "utf8");
+console.log("⏳ Добавляем serveStaticSeoPages() в массив plugins...");
 
-// Регулярка находит <a href="/grafik-..." onClick={...}>
-// и заменяет на чистый <a href="/grafik-...">
-const regex = /<a\s+href="(\/grafik-[^"]+)"\s+onClick=\{\(e\)\s*=>\s*\{\s*e\.preventDefault\(\);\s*window\.location\.href\s*=\s*"[^"]+";\s*\}\}/g;
-const matches = content.match(regex);
+let content = fs.readFileSync(filePath, "utf8");
 
-if (matches && matches.length > 0) {
-  content = content.replace(regex, `<a href="$1"`);
-  writeFileSync(filePath, content, "utf8");
-  console.log(`✓ LandingPage.tsx — удален onClick у ${matches.length} ссылок.`);
+// Проверяем, добавлен ли уже вызов плагина в массив (а не просто объявлен)
+if (!content.includes("serveStaticSeoPages(),") && !content.includes("serveStaticSeoPages()\n")) {
+  // Ищем "plugins: [" и "react()," и вставляем наш плагин сразу после react()
+  content = content.replace(
+    /(plugins:\s*\[\s*react\(\),?)/,
+    `$1\n    serveStaticSeoPages(),`
+  );
+  
+  fs.writeFileSync(filePath, content, "utf8");
+  console.log("✅ Успех! Плагин добавлен в массив plugins.");
+  console.log("Теперь блок plugins выглядит так:");
+  console.log(`
+  plugins: [
+    react(),
+    serveStaticSeoPages(),
+    tailwindcss(),
+    // ...
+  ]
+  `);
 } else {
-  console.log("ℹ LandingPage.tsx — ссылки уже исправлены или не найдены.");
+  console.log("⚠️ Плагин уже добавлен в массив plugins. Пропускаем.");
 }
+
+console.log("👉 Обязательно перезапустите сервер (Ctrl+C -> npm run dev).");

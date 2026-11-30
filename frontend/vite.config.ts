@@ -1,12 +1,33 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import fs from "fs";
+import path from "path";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
+
+
+// Плагин для отдачи статических SEO-страниц в dev-режиме
+const serveStaticSeoPages = () => ({
+  name: 'serve-static-seo-pages',
+  configureServer(server: any) {
+    server.middlewares.use((req: any, res: any, next: any) => {
+      const url = req.url?.split('?')[0];
+      if (url && url.startsWith('/grafik-') && url.endsWith('/')) {
+        const filePath = path.join(process.cwd(), 'public', url, 'index.html');
+        if (fs.existsSync(filePath)) {
+          req.url = url + 'index.html';
+        }
+      }
+      next();
+    });
+  }
+});
 
 export default defineConfig({
   envDir: "..", // 🔥 Позволяет Vite читать корневой .env файл
   plugins: [
     react(),
+    serveStaticSeoPages(),
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
