@@ -10,7 +10,7 @@ import { VitePWA } from "vite-plugin-pwa";
 const serveStaticSeoPages = () => ({
   name: 'serve-static-seo-pages',
   configureServer(server: any) {
-    server.middlewares.use((req: any, res: any, next: any) => {
+    server.middlewares.use((req: any, _res: any, next: any) => {
       const url = req.url?.split('?')[0];
       if (url && url.startsWith('/grafik-') && url.endsWith('/')) {
         const filePath = path.join(process.cwd(), 'public', url, 'index.html');
@@ -51,7 +51,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
-        navigateFallbackDenylist: [/^\/api/],
+        navigateFallbackDenylist: [/^\/api/, /^\/grafik-/],
       },
       devOptions: { enabled: false },
     }),

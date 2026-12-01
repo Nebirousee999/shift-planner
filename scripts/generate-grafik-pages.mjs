@@ -297,7 +297,7 @@ const urls = [
   { loc: `${DOMAIN}/`, pr: "1.0", freq: "weekly" },
   { loc: `${DOMAIN}/calc`, pr: "0.9", freq: "weekly" },
   ...PATTERNS.map(p => ({ loc: `${DOMAIN}/${p.slug}/`, pr: "0.8", freq: "monthly" })),
-  { loc: `${DOMAIN}/blog`, pr: "0.5", freq: "weekly" },
+  { loc: `${DOMAIN}/blog`, pr: "0.7", freq: "weekly" },
   ...blogSlugs.map(slug => ({ loc: `${DOMAIN}/blog/${slug}`, pr: "0.6", freq: "monthly" })),
   { loc: `${DOMAIN}/about`, pr: "0.4", freq: "monthly" },
   { loc: `${DOMAIN}/privacy`, pr: "0.2", freq: "yearly" },
