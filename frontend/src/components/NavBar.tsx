@@ -172,6 +172,15 @@ export default function NavBar() {
     return () => clearInterval(interval);
   }, [isAdmin, refresh]);
 
+  // Функция для отправки цели только 1 раз на браузер
+  const trackOnce = (eventName: string) => {
+    const key = `tracked_${eventName}`;
+    if (!localStorage.getItem(key)) {
+      trackEvent(eventName);
+      localStorage.setItem(key, "true");
+    }
+  };
+
   const handleLogout = () => {
     logout();
     localStorage.removeItem("activeLocationId");
@@ -182,6 +191,7 @@ export default function NavBar() {
   };
 
   const focusEmailInput = () => {
+    trackOnce("nav_click_login_open");
     setShowEmailInput(true);
     setEmailMode("input");
     setLoginPassword("");
@@ -354,7 +364,7 @@ export default function NavBar() {
               placeholder="Пароль"
               className={`py-1.5 px-3 text-sm w-full max-w-xs rounded-lg bg-white border ${loginError ? "border-red-500 ring-2 ring-red-500/20" : "border-amber-300"}`}
             />
-            <button onClick={handleLogin} className="px-4 py-1.5 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 transition-colors whitespace-nowrap">
+            <button onClick={() => { trackOnce("nav_click_login_submit"); handleLogin(); }} className="px-4 py-1.5 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 transition-colors whitespace-nowrap">
               Войти
             </button>
           </div>
@@ -372,7 +382,7 @@ export default function NavBar() {
           placeholder="your@email.ru"
           className={`py-1.5 px-3 text-sm w-full max-w-xs rounded-lg bg-white border ${emailError ? "border-red-500 ring-2 ring-red-500/20" : "border-amber-300"}`}
         />
-        <button onClick={handleAttachEmail} className="px-4 py-1.5 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 transition-colors whitespace-nowrap">
+        <button onClick={() => { trackOnce("nav_click_attach"); handleAttachEmail(); }} className="px-4 py-1.5 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 transition-colors whitespace-nowrap">
           Привязать
         </button>
       </div>
@@ -386,7 +396,7 @@ export default function NavBar() {
           <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
           <span>
             Вы зашли как гость. Чтобы не потерять данные,{" "}
-            <button onClick={() => { if (showEmailInput) setEmailError(true); else setShowEmailInput(true); }} className="underline font-bold hover:text-amber-900 transition-colors">
+            <button onClick={() => { trackOnce("nav_click_login_open"); if (showEmailInput) setEmailError(true); else setShowEmailInput(true); }} className="underline font-bold hover:text-amber-900 transition-colors">
               введите вашу почту
             </button>.
           </span>

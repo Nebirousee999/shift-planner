@@ -199,6 +199,16 @@ export const guestAdapter: AxiosAdapter = async (config: InternalAxiosRequestCon
   else if (url.includes("/users") && method === "get") {
     data = db.users;
   }
+  // 5.0. Получение коллег для профиля / документов (GET /me/colleagues или /colleagues)
+  else if (url.includes("/colleagues") && method === "get") {
+    // Возвращаем всех сотрудников из демо-базы
+    data = (db.users || GUEST_SEED.employees).map((u: any) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email || "",
+      position: u.position || null,
+    }));
+  }
   // 5.1 Создание пользователя (POST /users)
   else if (url.includes("/users") && method === "post") {
     const payload = typeof config.data === "string" ? JSON.parse(config.data || "{}") : (config.data || {});

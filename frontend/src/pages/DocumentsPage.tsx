@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   FileText,
@@ -22,7 +22,10 @@ import {
   FileSpreadsheet,
   Package,
   Lock,
+  Loader2,
+  X,
 } from "lucide-react";
+import { alertDialog } from "../store/dialogs";
 import { useDocuments } from "../store/documents";
 import { documentsApi, type DocumentType } from "../api/documents";
 import { customTemplatesApi } from "../api/customTemplates";
@@ -30,7 +33,10 @@ import { batchApi } from "../api/batch";
 import { organizationApi, type Organization } from "../api/organization";
 import { useOrganization } from "../store/organization";
 import { meApi, type Colleague } from "../api/me";
+import { api } from "../api/client";
 import NavBar from "../components/NavBar";
+import { useAuth } from "../store/auth";
+import { trackEvent, trackOnce } from "../lib/metrika";
 import DocxPreviewModal from "../components/DocxPreviewModal";
 
 function formatDateTime(iso: string): string {
@@ -113,6 +119,8 @@ const HIDDEN_FIELDS = [
   "orgName",
   "city",
   "directorName",
+  "director",
+  "headName",
   "orgInn",
   "orgAddress",
   "responsiblePosition",
@@ -122,6 +130,7 @@ const HIDDEN_FIELDS = [
 ];
 
 export default function DocumentsPage() {
+  const { user } = useAuth();
   const {
     templates,
     generated,
@@ -166,6 +175,19 @@ export default function DocumentsPage() {
   const [batchFile, setBatchFile] = useState<File | null>(null);
   const [batchGenerating, setBatchGenerating] = useState(false);
 
+  // Стейты для панели гостя (регистрация при генерации)
+  const [showEmailPanel, setShowEmailPanel] = useState(false);
+  const [guestEmail, setGuestEmail] = useState("");
+  const [emailMode, setEmailMode] = useState<"input" | "login">("input");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState(false);
+  const [sentNote, setSentNote] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [emailError, setEmailError] = useState(false);
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [pendingAction, setPendingAction] = useState<"generate" | "generateCustom" | "generateBatch" | null>(null);
+  const isSubmittingRef = useRef(false); // Жесткая защита от двойных кликов
+
   useEffect(() => {
     fetchTemplates();
     fetchGenerated();
@@ -191,8 +213,9 @@ export default function DocumentsPage() {
         initial[f.name] = org.name;
       } else if (f.name === "city" && org?.city) {
         initial[f.name] = org.city;
-      } else if (f.name === "directorName" && org?.directorName) {
-        initial[f.name] = org.directorName;
+      } else if (f.name === "directorName" || f.name === "director" || f.name === "headName") {
+        // Берем из карточки организации, либо из профиля владельца
+        initial[f.name] = org?.directorName || user?.name || "";
       } else if (f.name === "orgInn" && org?.inn) {
         initial[f.name] = org.inn;
       } else if (f.name === "orgAddress" && org?.legalAddress) {
@@ -214,18 +237,23 @@ export default function DocumentsPage() {
     setUseBatch(false);
     setBatchFile(null);
 
-    customTemplatesApi
-      .check(tpl.id)
-      .then((r) => {
-        setCustomExists(r.exists);
-        setCustomFileName(r.fileName);
-        // Если шаблон уже загружен — включаем useCustom по умолчанию
-        if (r.exists) setUseCustom(true);
-      })
-      .catch(() => {
-        setCustomExists(false);
-        setCustomFileName(null);
-      });
+    if (localStorage.getItem("isGuest") !== "true" && localStorage.getItem("token") && localStorage.getItem("token") !== "guest-mock") {
+      customTemplatesApi
+        .check(tpl.id)
+        .then((r) => {
+          setCustomExists(r.exists);
+          setCustomFileName(r.fileName);
+          // Если шаблон уже загружен — включаем useCustom по умолчанию
+          if (r.exists) setUseCustom(true);
+        })
+        .catch(() => {
+          setCustomExists(false);
+          setCustomFileName(null);
+        });
+    } else {
+      setCustomExists(false);
+      setCustomFileName(null);
+    }
 
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -241,7 +269,8 @@ export default function DocumentsPage() {
 
   // ─── Обычная генерация ──────────────────────────────
   const onGenerate = async () => {
-    if (!selected) return;
+    if (!selected || generating) return;
+    trackOnce("document_generate_click");
 
     const params = buildFinalParams();
 
@@ -252,7 +281,7 @@ export default function DocumentsPage() {
         f.type !== "employee_multi_select" &&
         !String(params[f.name] ?? "").trim()
       ) {
-        alert(`Заполните поле: ${f.label}`);
+        await alertDialog(`Заполните поле: ${f.label}`, { title: "Ошибка", variant: "error" });
         return;
       }
       if (
@@ -260,11 +289,19 @@ export default function DocumentsPage() {
         f.type === "employee_multi_select" &&
         (!params[f.name] || params[f.name].length === 0)
       ) {
-        alert(`Выберите хотя бы одного сотрудника в поле «${f.label}»`);
+        await alertDialog(`Выберите хотя бы одного сотрудника в поле «${f.label}»`, { title: "Ошибка", variant: "error" });
         return;
       }
     }
 
+    if (!localStorage.getItem("token") || localStorage.getItem("token") === "guest-mock" || localStorage.getItem("isGuest") === "true") {
+      setPendingAction("generate");
+      setShowEmailPanel(true);
+      return;
+    }
+
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     setGenerating(true);
     try {
       if (selected.notStored) {
@@ -284,13 +321,15 @@ export default function DocumentsPage() {
     } catch (e: any) {
       alert(e.response?.data?.error ?? e.message ?? "Ошибка генерации");
     } finally {
+      isSubmittingRef.current = false;
       setGenerating(false);
     }
   };
 
   // ─── Генерация по своему шаблону ────────────────────
   const onGenerateCustom = async () => {
-    if (!selected) return;
+    if (!selected || generating) return;
+    trackOnce("document_generate_custom_click");
 
     const params = buildFinalParams();
 
@@ -301,7 +340,7 @@ export default function DocumentsPage() {
         f.type !== "employee_multi_select" &&
         !String(params[f.name] ?? "").trim()
       ) {
-        alert(`Заполните поле: ${f.label}`);
+        await alertDialog(`Заполните поле: ${f.label}`, { title: "Ошибка", variant: "error" });
         return;
       }
       if (
@@ -309,11 +348,19 @@ export default function DocumentsPage() {
         f.type === "employee_multi_select" &&
         (!params[f.name] || params[f.name].length === 0)
       ) {
-        alert(`Выберите хотя бы одного сотрудника в поле «${f.label}»`);
+        await alertDialog(`Выберите хотя бы одного сотрудника в поле «${f.label}»`, { title: "Ошибка", variant: "error" });
         return;
       }
     }
 
+    if (!localStorage.getItem("token") || localStorage.getItem("token") === "guest-mock" || localStorage.getItem("isGuest") === "true") {
+      setPendingAction("generateCustom");
+      setShowEmailPanel(true);
+      return;
+    }
+
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     setGenerating(true);
     try {
       await customTemplatesApi.render(
@@ -325,7 +372,126 @@ export default function DocumentsPage() {
     } catch (e: any) {
       alert(e.message ?? "Ошибка");
     } finally {
+      isSubmittingRef.current = false;
       setGenerating(false);
+    }
+  };
+
+  const handleAttachEmail = async () => {
+    if (isRegistering || isSubmittingRef.current) return;
+    if (emailMode === "login") return; // В режиме входа работает только кнопка "Войти"
+    if (!guestEmail.includes("@")) {
+      setEmailError(true);
+      return;
+    }
+    trackOnce("document_attach_email_click");
+    isSubmittingRef.current = true;
+    setIsRegistering(true);
+    try {
+      const guestData = {
+        startDate: new Date().toISOString().slice(0, 10),
+        employees: [{ name: "Сотрудник 1", startTime: "09:00", endTime: "18:00", cycle: "2/2" }]
+      };
+      const res: any = await api.post("/auth/quick-register", {
+        email: guestEmail.trim().toLowerCase(),
+        name: "Владелец",
+        guestData,
+      });
+      const data = res?.data ?? res;
+      const tk = data?.token;
+      if (!tk) throw new Error("Ошибка регистрации");
+
+      localStorage.setItem("token", tk);
+      localStorage.setItem("user", JSON.stringify(data.user));
+      localStorage.removeItem("isGuest");
+      localStorage.removeItem("guestEmailAttached");
+      localStorage.removeItem("guest_db");
+      localStorage.removeItem("guest_workspace");
+      localStorage.removeItem("activeLocationId");
+
+      setShowEmailPanel(false);
+      
+      if (pendingAction === "generate") onGenerate();
+      else if (pendingAction === "generateCustom") onGenerateCustom();
+      else if (pendingAction === "generateBatch") onGenerateBatch();
+      setPendingAction(null);
+    } catch (e: any) {
+      const err = e.response?.data?.error ?? "";
+      if (e.response?.status === 409 || String(err).includes("занят") || String(err).includes("зарегистрирован")) {
+        setEmailError(false);
+        setEmailMode("login");
+      } else {
+        setEmailError(true);
+        await alertDialog(err || "Ошибка регистрации", { title: "Ошибка", variant: "error" });
+      }
+    } finally {
+      isSubmittingRef.current = false;
+      setIsRegistering(false);
+    }
+  };
+
+  const handleLogin = async () => {
+    if (isRegistering || isSubmittingRef.current) return;
+    trackEvent("document_login_click");
+    isSubmittingRef.current = true;
+    setIsRegistering(true);
+    try {
+      const res: any = await api.post("/auth/login", {
+        email: guestEmail.trim().toLowerCase(),
+        password: loginPassword.trim(),
+      });
+      const data = res?.data ?? res;
+      const tk = data?.token ?? data?.accessToken;
+      if (!tk || data?.error) {
+        setLoginError(true);
+        return;
+      }
+      localStorage.setItem("token", tk);
+      if (data?.user) localStorage.setItem("user", JSON.stringify(data.user));
+      localStorage.removeItem("activeLocationId");
+      localStorage.removeItem("isGuest");
+      localStorage.removeItem("guestEmailAttached");
+      localStorage.removeItem("guest_db");
+      
+      setShowEmailPanel(false);
+      if (pendingAction === "generate") onGenerate();
+      else if (pendingAction === "generateCustom") onGenerateCustom();
+      else if (pendingAction === "generateBatch") onGenerateBatch();
+      setPendingAction(null);
+    } catch (e: any) {
+      const err = e.response?.data?.error ?? "";
+      if (e.response?.status === 401 || String(err).includes("Неверный")) {
+        setLoginError(true);
+      } else {
+        alert(err || "Ошибка входа");
+      }
+    } finally {
+      isSubmittingRef.current = false;
+      setIsRegistering(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    setResetting(true);
+    try {
+      const base = import.meta.env.VITE_API_URL ?? "http://localhost:3001/api";
+      const res = await fetch(`${base}/auth/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: guestEmail.trim().toLowerCase() }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.mailSent === false) {
+        alert("Не удалось отправить письмо.");
+        return;
+      }
+      setSentNote(true);
+      setLoginPassword("");
+      setLoginError(false);
+    } catch (e: any) {
+      alert("Ошибка отправки пароля: " + (e?.message ?? e));
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -395,7 +561,7 @@ export default function DocumentsPage() {
 
   // ─── Превью ─────────────────────────────────────────
   const onPreview = async () => {
-    if (!selected) return;
+    if (!selected || previewing || generating || isSubmittingRef.current) return;
 
     const params = buildFinalParams();
 
@@ -406,11 +572,12 @@ export default function DocumentsPage() {
         f.type !== "employee_multi_select" &&
         !String(params[f.name] ?? "").trim()
       ) {
-        alert(`Заполните поле: ${f.label}`);
+        await alertDialog(`Заполните поле: ${f.label}`, { title: "Ошибка", variant: "error" });
         return;
       }
     }
 
+    isSubmittingRef.current = true;
     setPreviewing(true);
     try {
       let blob: Blob;
@@ -424,6 +591,7 @@ export default function DocumentsPage() {
     } catch (e: any) {
       alert(e.message ?? "Ошибка превью");
     } finally {
+      isSubmittingRef.current = false;
       setPreviewing(false);
     }
   };
@@ -450,7 +618,17 @@ export default function DocumentsPage() {
   };
 
   const onGenerateBatch = async () => {
-    if (!selected || !batchFile) return;
+    if (!selected || !batchFile || batchGenerating) return;
+    trackOnce("document_generate_batch_click");
+
+    if (!localStorage.getItem("token") || localStorage.getItem("token") === "guest-mock" || localStorage.getItem("isGuest") === "true") {
+      setPendingAction("generateBatch");
+      setShowEmailPanel(true);
+      return;
+    }
+
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     setBatchGenerating(true);
     try {
       await batchApi.generateBatch(selected.id, batchFile, selected.title);
@@ -458,6 +636,7 @@ export default function DocumentsPage() {
     } catch (e: any) {
       alert(e.message ?? "Ошибка генерации");
     } finally {
+      isSubmittingRef.current = false;
       setBatchGenerating(false);
     }
   };
@@ -1041,7 +1220,61 @@ export default function DocumentsPage() {
             </div>
 
             {/* ─── Кнопки ─── */}
-            <div className="flex items-center gap-3 pt-4 border-t border-slate-100 flex-wrap">
+            <div className="relative flex items-center gap-3 pt-4 border-t border-slate-100 flex-wrap">
+              {showEmailPanel && (
+                <div className="absolute bottom-full left-0 mb-2 w-80 bg-white border border-slate-200 shadow-xl rounded-xl p-4 z-[100] animate-fade-in text-left">
+                  <button onClick={() => setShowEmailPanel(false)} className="absolute top-3 right-3 text-slate-400 hover:text-slate-700">
+                    <X className="w-4 h-4" />
+                  </button>
+                  <h3 className="font-semibold text-slate-900 mb-1">Сохранить данные</h3>
+                  <p className="text-xs text-slate-500 mb-3">Введите почту, чтобы сгенерировать документ.</p>
+
+                  {emailMode === "login" && (
+                    <div className="mb-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                      <p className="text-xs text-amber-900 mb-2">Эта почта уже зарегистрирована. Введите пароль.</p>
+                      {sentNote && <p className="text-xs text-emerald-700 mb-2">Пароль выслан на почту.</p>}
+                      {loginError && (
+                        <p className="text-xs text-rose-600 mb-2">
+                          Пароль неверный.{" "}
+                          <button type="button" onClick={handleResetPassword} disabled={resetting} className="underline font-semibold">
+                            {resetting ? "Отправляем..." : "Восстановить"}
+                          </button>
+                        </p>
+                      )}
+                      <div className="flex gap-2">
+                        <input
+                          type="password"
+                          value={loginPassword}
+                          onChange={(e) => { setLoginPassword(e.target.value); setLoginError(false); }}
+                          placeholder="Пароль"
+                          className="!py-1.5 !px-3 !text-sm !w-full"
+                        />
+                        <button onClick={handleLogin} disabled={isRegistering} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-medium hover:bg-amber-700 disabled:opacity-50 whitespace-nowrap flex items-center justify-center gap-1">
+                          {isRegistering ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+                          {isRegistering ? "..." : "Войти"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {emailMode === "input" && (
+                    <div className="flex gap-2">
+                      <input
+                        type="email"
+                        value={guestEmail}
+                        onChange={(e) => { setGuestEmail(e.target.value); setEmailError(false); }}
+                        placeholder="your@email.ru"
+                        className={`!py-1.5 !px-3 !text-sm !w-full ${emailError ? "!border-red-500" : ""}`}
+                      />
+                      <button onClick={handleAttachEmail} disabled={isRegistering} className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-medium hover:bg-brand-700 whitespace-nowrap flex items-center gap-1">
+                        {isRegistering ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+                        {isRegistering ? "..." : "Сохранить"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {useBatch ? (
                 <button
                   onClick={onGenerateBatch}
@@ -1062,7 +1295,7 @@ export default function DocumentsPage() {
                     disabled={generating || previewing}
                     className="inline-flex items-center gap-2 bg-brand-600 text-white px-5 py-2.5 rounded-xl hover:bg-brand-700 disabled:opacity-50 text-sm font-medium shadow-sm hover:shadow transition-all"
                   >
-                    <Sparkles className="w-4 h-4" />
+                    {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
                     {generating
                       ? "Генерация..."
                       : useCustom

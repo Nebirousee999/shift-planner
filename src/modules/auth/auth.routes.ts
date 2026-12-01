@@ -61,7 +61,7 @@ export async function authRoutes(app: FastifyInstance) {
             const user = await authService.quickRegister({ email, name, guestData, mode, year, exportMode, selectedEmpId });
             const token = app.jwt.sign({ sub: user.id, orgId: user.orgId, role: user.role });
             
-            return { user, token };
+            return { user, token, firstWeekId: (user as any).firstWeekId };
         } catch (e: any) {
             if (e.message === "INVALID_EMAIL") {
                 return reply.code(400).send({ error: "Введите реальный email. Временные и несуществующие почты запрещены." });

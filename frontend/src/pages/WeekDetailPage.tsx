@@ -65,6 +65,16 @@ export default function WeekDetailPage() {
   const [loginError, setLoginError] = useState(false);
   const [sentNote, setSentNote] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+
+  // Функция для отправки цели только 1 раз на браузер
+  const trackOnce = (eventName: string) => {
+    const key = `tracked_${eventName}`;
+    if (!localStorage.getItem(key)) {
+      trackEvent(eventName);
+      localStorage.setItem(key, "true");
+    }
+  };
 
   // ─── Логика "занятого" email (как в WalletPage) ────────
   const handleAttachEmail = async () => {
@@ -72,38 +82,83 @@ export default function WeekDetailPage() {
       setEmailError(true);
       return;
     }
+    setAuthBusy(true);
     try {
-      const res: any = await api.post("/auth/update-email", { email: guestEmail });
-      const body = res?.data ?? res;
-      const status = res?.status ?? res?.response?.status;
-      if (body?.error) {
-        if (status === 409 || String(body.error).includes("занят")) {
-          setEmailError(false);
-          setEmailMode("login");
-        } else {
-          setEmailError(true);
-          alert(body.error);
-        }
+      // Достаем данные гостя из localStorage, чтобы перенести их на сервер
+      const dbStr = localStorage.getItem("guest_db");
+      const db = dbStr ? JSON.parse(dbStr) : { users: [], weeks: [] };
+      
+      const employees = (db.users || []).filter((u: any) => u.role !== "OWNER").map((u: any) => ({
+        id: u.id,
+        name: u.name,
+        position: u.position || "",
+        rate: Number(u.hourlyRate) || 300,
+        color: u.color || "#3B82F6",
+        locationIds: u.locationIds || [],
+        areaIds: u.areaIds || [],
+      }));
+      
+      const startDate = db.weeks && db.weeks.length > 0 ? db.weeks[0].weekStartDate : new Date().toISOString().slice(0, 10);
+      
+      const guestData = {
+        startDate,
+        employees: employees.length > 0 ? employees : [{ id: "default1", name: "Сотрудник 1", startTime: "09:00", endTime: "18:00", cycle: "2/2" }],
+        weeks: db.weeks || [],
+        locations: db.locations || [],
+        areas: db.areas || [],
+        positions: db.positions || [],
+        templates: db.templates || []
+      };
+
+      // Отправляем на реальный эндпоинт регистрации
+      const res: any = await api.post("/auth/quick-register", {
+        email: guestEmail.trim().toLowerCase(),
+        name: "Владелец",
+        guestData,
+      });
+      
+      const data = res?.data ?? res;
+      const tk = data?.token;
+      
+      if (!tk) {
+        setEmailError(true);
         return;
       }
-      localStorage.setItem("guestEmailAttached", "true");
+      
+      // Сохраняем токен и чистим гостевые флаги
+      localStorage.setItem("token", tk);
+      localStorage.setItem("user", JSON.stringify(data.user));
+      localStorage.removeItem("isGuest");
+      localStorage.removeItem("guestEmailAttached");
+      localStorage.removeItem("guest_db");
+      localStorage.removeItem("guest_workspace");
+      localStorage.setItem("guest_migrated", "true");
+      localStorage.setItem("migrated_email", guestEmail.trim().toLowerCase());
+      
       trackEvent("guest_week_attach_email");
-      setShowGuestEmailInput(false);
-      setEmailMode("input");
-      window.dispatchEvent(new Event("guest-email-attached"));
+      
+      // Перекидываем в реальный личный кабинет
+      if (data.firstWeekId) {
+        window.location.href = `/weeks/${data.firstWeekId}`;
+      } else {
+        window.location.href = "/weeks";
+      }
     } catch (e: any) {
       const err = e.response?.data?.error ?? e.response?.data?.message ?? "";
-      if (e.response?.status === 409 || String(err).includes("занят")) {
+      if (e.response?.status === 409 || String(err).includes("занят") || String(err).includes("зарегистрирован")) {
         setEmailError(false);
         setEmailMode("login");
         return;
       }
       setEmailError(true);
       alert(err || "Ошибка привязки почты");
+    } finally {
+      setAuthBusy(false);
     }
   };
 
   const handleLogin = async () => {
+    setAuthBusy(true);
     try {
       const res: any = await api.post("/auth/login", {
         email: guestEmail.trim().toLowerCase(),
@@ -118,9 +173,8 @@ export default function WeekDetailPage() {
       localStorage.setItem("guestEmailAttached", "true");
       localStorage.setItem("isGuest", "false");
       localStorage.setItem("token", tk);
+      if (data?.user) { localStorage.setItem("user", JSON.stringify(data.user)); }
       localStorage.removeItem("activeLocationId");
-      // Гостевая неделя не принадлежит аккаунту — уходим в список недель,
-      // иначе страница /weeks/:guestId покажет «Неделя не найдена».
       window.location.href = "/weeks";
     } catch (e: any) {
       const err = e.response?.data?.error ?? e.response?.data?.message ?? "";
@@ -129,6 +183,8 @@ export default function WeekDetailPage() {
       } else {
         alert(err || "Ошибка входа");
       }
+    } finally {
+      setAuthBusy(false);
     }
   };
 
@@ -183,8 +239,9 @@ export default function WeekDetailPage() {
               placeholder="Пароль"
               className={`py-1.5 px-3 text-sm w-full max-w-xs rounded-lg bg-white border ${loginError ? "border-red-500 ring-2 ring-red-500/20" : "border-amber-300"}`}
             />
-            <button onClick={handleLogin} className="px-4 py-1.5 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 transition-colors whitespace-nowrap">
-              Войти
+            <button onClick={handleLogin} disabled={authBusy} className="px-4 py-1.5 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 disabled:opacity-50 transition-colors whitespace-nowrap flex items-center gap-2">
+              {authBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+              {authBusy ? "Вход..." : "Войти"}
             </button>
           </div>
         </div>
@@ -200,8 +257,9 @@ export default function WeekDetailPage() {
           placeholder="your@email.ru"
           className={`py-1.5 px-3 text-sm w-full max-w-xs rounded-lg bg-white border ${emailError ? "border-red-500 ring-2 ring-red-500/20" : "border-amber-300"}`}
         />
-        <button onClick={handleAttachEmail} className="px-4 py-1.5 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 transition-colors whitespace-nowrap">
-          Привязать
+        <button onClick={() => { trackOnce("week_click_attach"); handleAttachEmail(); }} disabled={authBusy} className="px-4 py-1.5 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 disabled:opacity-50 transition-colors whitespace-nowrap flex items-center gap-2">
+          {authBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+          {authBusy ? "Сохранение..." : "Привязать"}
         </button>
       </div>
     </div>
@@ -641,22 +699,13 @@ export default function WeekDetailPage() {
   const onPublish = async () => {
     // ГОСТЬ: ПУБЛИКАЦИЯ
     if (isGuestMode) {
-      if (localStorage.getItem("guestEmailAttached") === "true") {
-        // Почта уже привязана (пользователь обновлен в БД через update-email).
-        // Просто очищаем гостевой режим и переходим в полноценный ЛК.
-        localStorage.removeItem("isGuest");
-        localStorage.removeItem("guest_shifts");
-        localStorage.removeItem("guestEmailAttached");
-        window.location.href = "/";
-        return;
-      }
-
       if (localStorage.getItem("guestEmailAttached") !== "true") {
         setShowGuestEmailInput(true);
         setEmailError(true);
         await alertDialog("Введите почту вверху страницы, чтобы сохранить ваш график.", { title: "Нужен Email", variant: "error" });
         return;
       }
+      // Если почта привязана, страница уже перезагрузится через handleAttachEmail
       return;
     }
   
@@ -983,6 +1032,7 @@ export default function WeekDetailPage() {
           <button
             onClick={async () => {
               if (editMode) {
+                trackOnce("week_click_done");
                 if (isGuestMode && localStorage.getItem("guestEmailAttached") !== "true") {
                   if (showGuestEmailInput) {
                     setEmailError(true);

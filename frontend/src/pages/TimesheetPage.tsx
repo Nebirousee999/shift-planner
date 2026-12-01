@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ChevronLeft, ChevronRight, Download, Loader2, CalendarDays, AlertTriangle, Sparkles, Mail, X
@@ -10,6 +10,7 @@ import NavBar from "../components/NavBar";
 import { confirmDialog } from "../store/dialogs";
 import { useOrganization } from "../store/organization";
 import { useDragScroll } from "../hooks/useDragScroll";
+import { trackEvent, trackOnce } from "../lib/metrika";
 
 const MONTHS_RU = [
   "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
@@ -60,6 +61,8 @@ export default function TimesheetPage() {
   const [sentNote, setSentNote] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [emailError, setEmailError] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const isSubmittingRef = useRef(false);
 
   const dragScroll = useDragScroll<HTMLDivElement>();
 
@@ -75,6 +78,22 @@ export default function TimesheetPage() {
   const nextMonth = () => { if (month === 11) { setMonth(0); setYear((y) => y + 1); } else setMonth((m) => m + 1); };
   const goToday = () => { setYear(today.getFullYear()); setMonth(today.getMonth()); };
 
+  const doExport = async (): Promise<boolean> => {
+    setExporting(true);
+    try {
+      await exportApi.downloadTimesheet(year, month);
+      return true;
+    } catch (e: any) {
+      console.error("Ошибка экспорта после авторизации:", e);
+      if (e.response?.status === 402 || e.response?.status === 403) {
+        alert("Скачивание табеля доступно на тарифе Pro.");
+      }
+      return false;
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const onExport = async () => {
     setExporting(true);
     try { await exportApi.downloadTimesheet(year, month); }
@@ -83,19 +102,84 @@ export default function TimesheetPage() {
   };
 
   const handleAttachEmail = async () => {
+    if (authBusy || isSubmittingRef.current) return;
+    if (emailMode === "login") return; // Блокируем спам запросами в режиме входа
     if (!guestEmail.includes("@")) {
       setEmailError(true);
       return;
     }
+    trackEvent("timesheet_save_click");
+    isSubmittingRef.current = true;
+    setAuthBusy(true);
     
     if (isGuestMode) {
-      // В демо-режиме просто сохраняем локально, без запроса на сервер
-      localStorage.setItem("guestEmailAttached", "true");
-      setShowExportPanel(false);
-      window.dispatchEvent(new Event("guest-email-attached"));
-      await onExport();
-      setTimeout(() => { window.location.href = "/"; }, 500);
-      return;
+      try {
+        // Достаем данные гостя из localStorage
+        const dbStr = localStorage.getItem("guest_db");
+        const db = dbStr ? JSON.parse(dbStr) : { users: [], weeks: [] };
+        
+        const employees = (db.users || []).map((u: any) => ({
+          name: u.name,
+          position: u.position || "",
+          rate: Number(u.hourlyRate) || 300,
+          color: u.color || "#3B82F6",
+          startTime: "09:00",
+          endTime: "18:00",
+          cycle: "2/2"
+        }));
+        
+        const startDate = db.weeks && db.weeks.length > 0 ? db.weeks[0].weekStartDate : new Date().toISOString().slice(0, 10);
+        
+        const guestData = {
+          startDate,
+          employees: employees.length > 0 ? employees : [{ name: "Сотрудник 1", startTime: "09:00", endTime: "18:00", cycle: "2/2" }]
+        };
+
+        // Отправляем на реальный эндпоинт регистрации
+        const res: any = await api.post("/auth/quick-register", {
+          email: guestEmail.trim().toLowerCase(),
+          name: "Владелец",
+          guestData,
+        });
+        
+        const data = res?.data ?? res;
+        const tk = data?.token;
+        
+        if (!tk) {
+          setEmailError(true);
+          return;
+        }
+        
+        // Сохраняем токен и чистим гостевые флаги
+        localStorage.setItem("token", tk);
+        localStorage.setItem("user", JSON.stringify(data.user));
+        localStorage.removeItem("isGuest");
+        localStorage.removeItem("guestEmailAttached");
+        localStorage.removeItem("guest_db");
+        localStorage.removeItem("guest_workspace");
+        localStorage.removeItem("activeLocationId");
+        
+        // Теперь, когда есть токен, скачиваем табель
+        const ok = await doExport();
+        
+        // Перекидываем в реальный личный кабинет, только если файл скачался
+        if (ok) {
+          window.location.href = "/dashboard";
+        }
+        return;
+      } catch (e: any) {
+        const err = e.response?.data?.error ?? "";
+        if (e.response?.status === 409 || String(err).includes("занят") || String(err).includes("зарегистрирован")) {
+          setEmailMode("login");
+        } else {
+          setEmailError(true);
+          alert(err || "Ошибка регистрации");
+        }
+        return;
+      } finally {
+        isSubmittingRef.current = false; // <-- ФИКС: сбрасываем блокировку
+        setAuthBusy(false);
+      }
     }
 
     try {
@@ -115,8 +199,10 @@ export default function TimesheetPage() {
       localStorage.setItem("guestEmailAttached", "true");
       setShowExportPanel(false);
       window.dispatchEvent(new Event("guest-email-attached"));
-      await onExport();
-      setTimeout(() => { window.location.href = "/"; }, 500);
+      const ok = await doExport();
+      if (ok) {
+        setTimeout(() => { window.location.href = "/"; }, 500);
+      }
     } catch (e: any) {
       const err = e.response?.data?.error ?? e.response?.data?.message ?? "";
       if (e.response?.status === 409 || String(err).includes("занят")) {
@@ -126,10 +212,18 @@ export default function TimesheetPage() {
       }
       setEmailError(true);
       alert(err || "Ошибка привязки почты");
+    } finally {
+      isSubmittingRef.current = false;
+      setAuthBusy(false);
     }
   };
 
   const handleLogin = async () => {
+    if (isSubmittingRef.current || authBusy) return;
+    
+    trackOnce("timesheet_login_click");
+    isSubmittingRef.current = true;
+    setAuthBusy(true);
     try {
       const res: any = await api.post("/auth/login", {
         email: guestEmail.trim().toLowerCase(),
@@ -137,19 +231,25 @@ export default function TimesheetPage() {
       });
       const data = res?.data ?? res;
       const tk = data?.token ?? data?.accessToken;
+      
       if (!tk || data?.error) {
         setLoginError(true);
         return;
       }
+      
       localStorage.setItem("guestEmailAttached", "true");
       localStorage.setItem("isGuest", "false");
       localStorage.setItem("token", tk);
       if (data?.user) localStorage.setItem("user", JSON.stringify(data.user));
       localStorage.removeItem("activeLocationId");
-      
+      localStorage.removeItem("logged_out");
+
       setShowExportPanel(false);
-      await onExport();
-      setTimeout(() => { window.location.href = "/"; }, 500);
+      
+      const ok = await doExport();
+      if (ok) {
+        setTimeout(() => { window.location.href = "/"; }, 800);
+      }
     } catch (e: any) {
       const err = e.response?.data?.error ?? e.response?.data?.message ?? "";
       if (e.response?.status === 401 || String(err).includes("Неверный")) {
@@ -157,6 +257,9 @@ export default function TimesheetPage() {
       } else {
         alert(err || "Ошибка входа");
       }
+    } finally {
+      isSubmittingRef.current = false;
+      setAuthBusy(false);
     }
   };
 
@@ -185,6 +288,9 @@ export default function TimesheetPage() {
   };
 
   const handleExportClick = async () => {
+    if (exporting || isSubmittingRef.current) return;
+    trackOnce("timesheet_export_click");
+
     // Если это гость, показываем панель
     if (isGuestMode && localStorage.getItem("guestEmailAttached") !== "true") {
       setShowExportPanel((prev) => !prev);
@@ -219,8 +325,9 @@ export default function TimesheetPage() {
           </div>
           <div className="relative">
             <button onClick={handleExportClick} disabled={exporting || !data}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium shadow-sm transition-all bg-brand-600 text-white hover:bg-brand-700">
-                <Download className="w-4 h-4" /> Скачать Excel
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium shadow-sm transition-all bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-50">
+                {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                {exporting ? "Скачивание..." : "Скачать Excel"}
             </button>
 
             {/* Панель гостя (выпадает прямо под кнопкой) */}
@@ -252,25 +359,29 @@ export default function TimesheetPage() {
                         placeholder="Пароль"
                         className="!py-1.5 !px-3 !text-sm !w-full"
                       />
-                      <button onClick={handleLogin} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-medium hover:bg-amber-700">
-                        Войти
+                      <button onClick={handleLogin} disabled={authBusy} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-medium hover:bg-amber-700 disabled:opacity-50 flex items-center justify-center gap-1">
+                        {authBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                        {authBusy ? "..." : "Войти"}
                       </button>
                     </div>
                   </div>
                 )}
 
-                <div className="flex gap-2">
-                  <input
-                    type="email"
-                    value={guestEmail}
-                    onChange={(e) => { setGuestEmail(e.target.value); setEmailError(false); }}
-                    placeholder="your@email.ru"
-                    className={`!py-1.5 !px-3 !text-sm !w-full ${emailError ? "!border-red-500" : ""}`}
-                  />
-                  <button onClick={handleAttachEmail} className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-medium hover:bg-brand-700">
-                    Сохранить
-                  </button>
-                </div>
+                {emailMode === "input" && (
+                  <div className="flex gap-2">
+                    <input
+                      type="email"
+                      value={guestEmail}
+                      onChange={(e) => { setGuestEmail(e.target.value); setEmailError(false); }}
+                      placeholder="your@email.ru"
+                      className={`!py-1.5 !px-3 !text-sm !w-full ${emailError ? "!border-red-500" : ""}`}
+                    />
+                    <button onClick={handleAttachEmail} disabled={authBusy} className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-medium hover:bg-brand-700 disabled:opacity-50 flex items-center justify-center gap-1">
+                      {authBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                      {authBusy ? "..." : "Сохранить"}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
