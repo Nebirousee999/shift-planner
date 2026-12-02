@@ -4,30 +4,33 @@ declare global {
   }
 }
 
-// Твой ID счетчика Метрики
-const COUNTER_ID = 114078577; 
+const COUNTER_ID = 114078577;
 
 export function trackEvent(eventName: string, params?: Record<string, any>) {
+  console.log(`[Metrika] Попытка отправить: ${eventName}`, params);
   try {
     if (typeof window !== "undefined" && typeof window.ym === "function") {
       window.ym(COUNTER_ID, "reachGoal", eventName, params);
-      console.log(`[Metrika] Цель достигнута: ${eventName}`, params);
+      console.log(`[Metrika] ✅ УСПЕШНО отправлено: ${eventName}`);
+    } else {
+      console.warn(`[Metrika] ❌ ОШИБКА: window.ym не найден. Возможно, включен AdBlock или скрипт не загрузился.`);
     }
   } catch (e) {
-    // Игнорируем ошибки в проде
+    console.error("[Metrika] ❌ Ошибка при вызове ym:", e);
   }
 }
 
-
-
-/**
- * Отправляет цель только один раз за сессию (защита от дублей).
- */
 export const trackOnce = (eventName: string) => {
   const key = `tracked_${eventName}`;
-  if (!sessionStorage.getItem(key)) {
+  try {
+    if (!sessionStorage.getItem(key)) {
+      trackEvent(eventName);
+      sessionStorage.setItem(key, "true");
+    } else {
+      console.log(`[Metrika] ⏭️ Пропущено (уже было в этой сессии): ${eventName}`);
+    }
+  } catch (e) {
+    console.warn("[Metrika] sessionStorage недоступен, шлем без дедупа", e);
     trackEvent(eventName);
-    sessionStorage.setItem(key, "true");
   }
 };
-

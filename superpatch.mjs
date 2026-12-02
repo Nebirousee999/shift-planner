@@ -1,96 +1,130 @@
 // superpatch.mjs
-// Проверка и фикс трекинга экспорта табеля + логи для отладки
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+// Финальный фикс для DocumentsPage.tsx (обход ошибки orgName).
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+import { readFileSync, writeFileSync, existsSync } from "fs";
+import { resolve } from "path";
 
-function patchFile(relPath, patcher) {
-  const full = path.join(__dirname, relPath);
-  if (!fs.existsSync(full)) { console.log(`[SKIP] ${relPath} не найден`); return; }
-  const original = fs.readFileSync(full, "utf8");
-  const isCRLF = original.includes("\r\n");
-  let content = isCRLF ? original.replace(/\r\n/g, "\n") : original;
-  let result;
-  try { result = patcher(content); }
-  catch (e) { console.log(`[ERROR] ${relPath}: ${e.message}`); return; }
-  if (result !== content) {
-    fs.writeFileSync(full, isCRLF ? result.replace(/\n/g, "\r\n") : result, "utf8");
-    console.log(`[SAVE] ${relPath}`);
-  } else {
-    console.log(`[NOOP] ${relPath} — изменений нет`);
-  }
+const filePath = resolve(process.cwd(), "frontend/src/pages/DocumentsPage.tsx");
+if (!existsSync(filePath)) {
+  console.error(`✗ Файл не найден: ${filePath}`);
+  process.exit(1);
 }
 
-// ═══════════════════════════════════════════════════
-// 1. metrika.ts — добавляем логи для отладки
-// ═══════════════════════════════════════════════════
-patchFile("frontend/src/lib/metrika.ts", (out) => {
-  let changed = false;
+let content = readFileSync(filePath, "utf8");
+const hadCRLF = content.includes("\r\n");
+content = content.replace(/\r\n/g, "\n");
+let applied = 0;
 
-  // Добавляем лог в trackEvent
-  if (!out.includes("[Metrika] ym не загружен")) {
-    out = out.replace(
-      'if (typeof window !== "undefined" && typeof window.ym === "function") {',
-      'if (typeof window !== "undefined" && typeof window.ym === "function") {\n      console.log(`[Metrika] Отправка цели: ${eventName}`);'
-    );
-    out = out.replace(
-      '  } catch (e) {\n    // Игнорируем ошибки в проде\n  }',
-      '  } else {\n    console.warn("[Metrika] ym не загружен, цель не отправлена:", eventName);\n  }\n  } catch (e) {\n    console.error("[Metrika] Ошибка:", e);\n  }'
-    );
-    changed = true;
+const patches = [
+  // 1. Изменяем сигнатуру runGenerateCore
+  [
+    `  const runGenerateCore = async () => {
+    if (!selected) return;
+    isSubmittingRef.current = true;
+    setGenerating(true);
+    try {
+      const params = buildFinalParams();`,
+    `  const runGenerateCore = async (paramsOverride?: Record<string, any>) => {
+    if (!selected) return;
+    isSubmittingRef.current = true;
+    setGenerating(true);
+    try {
+      const params = paramsOverride || buildFinalParams();`
+  ],
+  
+  // 2. Изменяем сигнатуру runCustomCore
+  [
+    `  const runCustomCore = async () => {
+    if (!selected) return;
+    isSubmittingRef.current = true;
+    setGenerating(true);
+    try {
+      const params = buildFinalParams();`,
+    `  const runCustomCore = async (paramsOverride?: Record<string, any>) => {
+    if (!selected) return;
+    isSubmittingRef.current = true;
+    setGenerating(true);
+    try {
+      const params = paramsOverride || buildFinalParams();`
+  ],
+  
+  // 3. Изменяем runPending, чтобы он принимал параметры
+  [
+    `  const runPending = async () => {
+    if (pendingAction === "generate") await runGenerateCore();
+    else if (pendingAction === "generateCustom") await runCustomCore();
+    else if (pendingAction === "generateBatch") await runBatchCore();
+    setPendingAction(null);
+  };`,
+    `  const runPending = async (paramsOverride?: Record<string, any>) => {
+    if (pendingAction === "generate") await runGenerateCore(paramsOverride);
+    else if (pendingAction === "generateCustom") await runCustomCore(paramsOverride);
+    else if (pendingAction === "generateBatch") await runBatchCore();
+    setPendingAction(null);
+  };`
+  ],
+  
+  // 4. Обновляем handleAttachEmail (регистрация)
+  [
+    `      localStorage.removeItem("activeLocationId");
+
+      setShowEmailPanel(false);
+      await runPending();`,
+    `      localStorage.removeItem("activeLocationId");
+
+      // Загружаем актуальную организацию, чтобы избежать ошибки "Не заполнено обязательное поле: orgName"
+      const newOrg = await organizationApi.get().catch(() => null);
+      if (newOrg) setOrg(newOrg);
+
+      const updatedParams = { ...formValues };
+      if (newOrg?.name) updatedParams.orgName = newOrg.name;
+      if (newOrg?.city) updatedParams.city = newOrg.city;
+      if (newOrg?.directorName || data.user?.name) updatedParams.directorName = newOrg?.directorName || data.user?.name;
+      if (newOrg?.inn) updatedParams.orgInn = newOrg.inn;
+      if (newOrg?.legalAddress) updatedParams.orgAddress = newOrg.legalAddress;
+
+      setShowEmailPanel(false);
+      await runPending(updatedParams);`
+  ],
+  
+  // 5. Обновляем handleLogin (вход) — здесь учитываем наличие api.defaults.adapter
+  [
+    `      // Сбрасываем гостевой адаптер, чтобы запросы пошли на реальный бэкенд
+      api.defaults.adapter = undefined;
+
+      setShowEmailPanel(false);
+      await runPending();`,
+    `      // Сбрасываем гостевой адаптер, чтобы запросы пошли на реальный бэкенд
+      api.defaults.adapter = undefined;
+
+      // Загружаем актуальную организацию, чтобы избежать ошибки "Не заполнено обязательное поле: orgName"
+      const newOrg = await organizationApi.get().catch(() => null);
+      if (newOrg) setOrg(newOrg);
+
+      const updatedParams = { ...formValues };
+      if (newOrg?.name) updatedParams.orgName = newOrg.name;
+      if (newOrg?.city) updatedParams.city = newOrg.city;
+      if (newOrg?.directorName || data.user?.name) updatedParams.directorName = newOrg?.directorName || data.user?.name;
+      if (newOrg?.inn) updatedParams.orgInn = newOrg.inn;
+      if (newOrg?.legalAddress) updatedParams.orgAddress = newOrg.legalAddress;
+
+      setShowEmailPanel(false);
+      await runPending(updatedParams);`
+  ]
+];
+
+for (const [from, to] of patches) {
+  const fromN = from.replace(/\r\n/g, "\n");
+  const toN = to.replace(/\r\n/g, "\n");
+  
+  if (!content.includes(fromN)) {
+    console.error(`✗ Паттерн не найден:\n---\n${fromN}\n---`);
+    process.exit(1);
   }
+  content = content.replace(fromN, toN);
+  applied++;
+}
 
-  // Добавляем лог в trackOnce
-  if (!out.includes("[Metrika] Цель уже отправлена в этой сессии")) {
-    out = out.replace(
-      '  if (!sessionStorage.getItem(key)) {',
-      '  if (sessionStorage.getItem(key)) {\n    console.log(`[Metrika] Цель уже отправлена в этой сессии: ${eventName}`);\n  } else {'
-    );
-    changed = true;
-  }
-
-  if (changed) console.log("  [PATCH] metrika.ts: добавлены отладочные логи");
-  return out;
-});
-
-// ═══════════════════════════════════════════════════
-// 2. TimesheetPage.tsx — возвращаем trackOnce и добавляем успех
-// ═══════════════════════════════════════════════════
-patchFile("frontend/src/pages/TimesheetPage.tsx", (out) => {
-  let changed = 0;
-
-  // Возвращаем trackOnce для клика
-  if (out.includes('trackEvent("timesheet_export_click")')) {
-    out = out.replace('trackEvent("timesheet_export_click")', 'trackOnce("timesheet_export_click")');
-    changed++;
-    console.log("  [PATCH] TimesheetPage: export_click возвращен на trackOnce");
-  }
-
-  // Добавляем успешный экспорт в doExport
-  if (!out.includes('trackEvent("timesheet_export_success")')) {
-    const oldDoExport = `      await exportApi.downloadTimesheet(year, month);\n      return true;`;
-    const newDoExport = `      await exportApi.downloadTimesheet(year, month);\n      trackEvent("timesheet_export_success");\n      return true;`;
-    if (out.includes(oldDoExport)) {
-      out = out.replace(oldDoExport, newDoExport);
-      changed++;
-      console.log("  [PATCH] TimesheetPage: добавлен timesheet_export_success в doExport");
-    }
-
-    // Добавляем успешный экспорт в onExport
-    const oldOnExport = `    try { await exportApi.downloadTimesheet(year, month); }`;
-    const newOnExport = `    try { \n      await exportApi.downloadTimesheet(year, month); \n      trackEvent("timesheet_export_success");\n    }`;
-    if (out.includes(oldOnExport)) {
-      out = out.replace(oldOnExport, newOnExport);
-      changed++;
-      console.log("  [PATCH] TimesheetPage: добавлен timesheet_export_success в onExport");
-    }
-  }
-
-  return out;
-});
-
-console.log("\n✅ Готово! Перезапустите Vite (Ctrl+C → npm run dev).");
-console.log("   Откройте консоль (F12) и кликните 'Скачать Excel'.");
-console.log("   Если увидите '[Metrika] Цель уже отправлена в этой сессии' — закройте вкладку и откройте заново.");
+const finalContent = hadCRLF ? content.replace(/\n/g, "\r\n") : content;
+writeFileSync(filePath, finalContent, "utf8");
+console.log(`✓ DocumentsPage.tsx — успешно применено замен: ${applied}`);

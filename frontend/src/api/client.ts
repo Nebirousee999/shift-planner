@@ -5,8 +5,7 @@ import { guestAdapter } from "./guestAdapter";
 const API_URL =
   import.meta.env.VITE_API_URL ?? "http://localhost:3001/api";
 
-export 
-const api = axios.create({
+export const api = axios.create({
   baseURL: API_URL,
   headers: { "Content-Type": "application/json" },
 });
@@ -32,15 +31,16 @@ api.interceptors.request.use((config) => {
   const token = localStorage.getItem("token");
   const url = config.url || "";
 
-  // Если это демо-режим и не авторизация — используем локальный адаптер (localStorage)
+  const hasRealToken = !!token && token !== "guest-mock" && token !== "undefined" && token !== "null";
   const bypassAuth = url.includes("/auth/login") || url.includes("/auth/register") || url.includes("/auth/quick-register") || url.includes("/auth/reset-password") || url.includes("/auth/guest-seed");
-  
-  if (isGuest && !bypassAuth) {
+
+  // Гостевой адаптер включается ТОЛЬКО если нет реального токена
+  if (isGuest && !hasRealToken && !bypassAuth) {
     config.adapter = guestAdapter;
   }
 
-  // Если это реальный пользователь — подставляем токен
-  if (!isGuest && token && token !== "undefined" && token !== "null" && token !== "guest-mock") {
+  // Если есть реальный токен — всегда подставляем его
+  if (hasRealToken) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   

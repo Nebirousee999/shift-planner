@@ -82,6 +82,7 @@ export default function TimesheetPage() {
     setExporting(true);
     try {
       await exportApi.downloadTimesheet(year, month);
+      trackEvent("timesheet_export_success");
       return true;
     } catch (e: any) {
       console.error("Ошибка экспорта после авторизации:", e);
@@ -96,7 +97,10 @@ export default function TimesheetPage() {
 
   const onExport = async () => {
     setExporting(true);
-    try { await exportApi.downloadTimesheet(year, month); }
+    try { 
+      await exportApi.downloadTimesheet(year, month); 
+      trackEvent("timesheet_export_success");
+    }
     catch (e: any) { alert(e.message ?? "Ошибка экспорта"); }
     finally { setExporting(false); }
   };
@@ -289,13 +293,17 @@ export default function TimesheetPage() {
 
   const handleExportClick = async () => {
     if (exporting || isSubmittingRef.current) return;
-    trackOnce("timesheet_export_click");
 
     // Если это гость, показываем панель
     if (isGuestMode && localStorage.getItem("guestEmailAttached") !== "true") {
+      if (!showExportPanel) {
+        trackOnce("timesheet_export_click");
+      }
       setShowExportPanel((prev) => !prev);
       return;
     }
+    
+    trackOnce("timesheet_export_click");
     
     if (isFree) {
       const ok = await confirmDialog(

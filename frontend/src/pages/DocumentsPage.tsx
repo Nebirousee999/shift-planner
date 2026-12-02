@@ -267,13 +267,10 @@ export default function DocumentsPage() {
     setBatchFile(null);
   };
 
-  // ─── Обычная генерация ──────────────────────────────
-  const onGenerate = async () => {
-    if (!selected || generating) return;
-    trackOnce("document_generate_click");
-
+  // ─── Общая валидация формы ───
+  const validateForm = async (): Promise<boolean> => {
+    if (!selected) return false;
     const params = buildFinalParams();
-
     for (const f of selected.fields) {
       if (
         f.required &&
@@ -282,7 +279,7 @@ export default function DocumentsPage() {
         !String(params[f.name] ?? "").trim()
       ) {
         await alertDialog(`Заполните поле: ${f.label}`, { title: "Ошибка", variant: "error" });
-        return;
+        return false;
       }
       if (
         f.required &&
@@ -290,33 +287,59 @@ export default function DocumentsPage() {
         (!params[f.name] || params[f.name].length === 0)
       ) {
         await alertDialog(`Выберите хотя бы одного сотрудника в поле «${f.label}»`, { title: "Ошибка", variant: "error" });
-        return;
+        return false;
       }
     }
+    return true;
+  };
 
-    if (!localStorage.getItem("token") || localStorage.getItem("token") === "guest-mock" || localStorage.getItem("isGuest") === "true") {
-      setPendingAction("generate");
-      setShowEmailPanel(true);
-      return;
-    }
-
-    if (isSubmittingRef.current) return;
+  // ─── Ядро: только выполнение, без проверок гостя и ref ───
+  const runGenerateCore = async (paramsOverride?: Record<string, any>) => {
+    if (!selected) return;
     isSubmittingRef.current = true;
     setGenerating(true);
     try {
+      const params = paramsOverride || buildFinalParams();
       if (selected.notStored) {
         await documentsApi.generateStream(selected.id, params);
         closeForm();
         return;
       }
-
       const doc = await generate(selected.id, params);
+      console.log("[Generate] Ответ от сервера:", doc);
+      
+      // 1. Сразу закрываем форму
       closeForm();
-      const ok = confirm(
-        `Документ «${doc.title}» создан!\n\nСкачать сейчас?`
-      );
-      if (ok) {
-        await download(doc.id, `${doc.title}.docx`);
+
+      // 2. Защита: если generate вернул объект без id, берем id из свежего списка истории
+      let docId = doc?.id;
+      let docTitle = doc?.title || selected.title;
+      
+      if (!docId) {
+        console.warn("[Generate] id не пришел, перезапрашиваем историю...");
+        await fetchGenerated();
+        // Берем последний созданный документ
+        // (он должен быть первым в массиве, так как сортировка по дате создания)
+        if (generated.length > 0) {
+          docId = generated[0].id;
+          docTitle = generated[0].title;
+        }
+      }
+
+      if (!docId) {
+        await alertDialog("Документ создан, но не удалось получить его ID для скачивания. Проверьте историю ниже.", { title: "Не удалось скачать", variant: "error" });
+        return;
+      }
+
+      // 3. Автоматически скачиваем файл
+      try {
+        await documentsApi.download(docId, `${docTitle}.docx`);
+        // Показываем красивое кастомное окно успеха
+        await alertDialog(`Документ «${docTitle}» создан и скачан!\n\nВы также можете найти его в истории ниже.`, { title: "Успешно", variant: "success" });
+      } catch (e: any) {
+        console.error("[Generate] Download error details:", e);
+        // Если скачивание упало, честно сообщаем, что файл есть в истории
+        await alertDialog(`Документ сохранён в истории, но не скачался: ${e.message ?? "ошибка"}.\nВы можете скачать его вручную из истории.`, { title: "Ошибка скачивания", variant: "error" });
       }
     } catch (e: any) {
       alert(e.response?.data?.error ?? e.message ?? "Ошибка генерации");
@@ -326,55 +349,66 @@ export default function DocumentsPage() {
     }
   };
 
-  // ─── Генерация по своему шаблону ────────────────────
-  const onGenerateCustom = async () => {
-    if (!selected || generating) return;
-    trackOnce("document_generate_custom_click");
-
-    const params = buildFinalParams();
-
-    for (const f of selected.fields) {
-      if (
-        f.required &&
-        !HIDDEN_FIELDS.includes(f.name) &&
-        f.type !== "employee_multi_select" &&
-        !String(params[f.name] ?? "").trim()
-      ) {
-        await alertDialog(`Заполните поле: ${f.label}`, { title: "Ошибка", variant: "error" });
-        return;
-      }
-      if (
-        f.required &&
-        f.type === "employee_multi_select" &&
-        (!params[f.name] || params[f.name].length === 0)
-      ) {
-        await alertDialog(`Выберите хотя бы одного сотрудника в поле «${f.label}»`, { title: "Ошибка", variant: "error" });
-        return;
-      }
-    }
-
-    if (!localStorage.getItem("token") || localStorage.getItem("token") === "guest-mock" || localStorage.getItem("isGuest") === "true") {
-      setPendingAction("generateCustom");
-      setShowEmailPanel(true);
-      return;
-    }
-
-    if (isSubmittingRef.current) return;
+  const runCustomCore = async (paramsOverride?: Record<string, any>) => {
+    if (!selected) return;
     isSubmittingRef.current = true;
     setGenerating(true);
     try {
-      await customTemplatesApi.render(
-        selected.id,
-        params,
-        [],
-        selected.title
-      );
+      const params = paramsOverride || buildFinalParams();
+      await customTemplatesApi.render(selected.id, params, [], selected.title);
     } catch (e: any) {
       alert(e.message ?? "Ошибка");
     } finally {
       isSubmittingRef.current = false;
       setGenerating(false);
     }
+  };
+
+  const runBatchCore = async () => {
+    if (!selected || !batchFile) return;
+    isSubmittingRef.current = true;
+    setBatchGenerating(true);
+    try {
+      await batchApi.generateBatch(selected.id, batchFile, selected.title);
+      closeForm();
+    } catch (e: any) {
+      alert(e.message ?? "Ошибка генерации");
+    } finally {
+      isSubmittingRef.current = false;
+      setBatchGenerating(false);
+    }
+  };
+
+  const runPending = async (paramsOverride?: Record<string, any>) => {
+    if (pendingAction === "generate") await runGenerateCore(paramsOverride);
+    else if (pendingAction === "generateCustom") await runCustomCore(paramsOverride);
+    else if (pendingAction === "generateBatch") await runBatchCore();
+    setPendingAction(null);
+  };
+
+  // ─── Обёртки по клику ───
+  const onGenerate = async () => {
+    if (!selected || generating) return;
+    trackOnce("document_generate_click");
+    if (!(await validateForm())) return;
+    if (!localStorage.getItem("token") || localStorage.getItem("token") === "guest-mock" || localStorage.getItem("isGuest") === "true") {
+      setPendingAction("generate");
+      setShowEmailPanel(true);
+      return;
+    }
+    await runGenerateCore();
+  };
+
+  const onGenerateCustom = async () => {
+    if (!selected || generating) return;
+    trackOnce("document_generate_custom_click");
+    if (!(await validateForm())) return;
+    if (!localStorage.getItem("token") || localStorage.getItem("token") === "guest-mock" || localStorage.getItem("isGuest") === "true") {
+      setPendingAction("generateCustom");
+      setShowEmailPanel(true);
+      return;
+    }
+    await runCustomCore();
   };
 
   const handleAttachEmail = async () => {
@@ -409,12 +443,19 @@ export default function DocumentsPage() {
       localStorage.removeItem("guest_workspace");
       localStorage.removeItem("activeLocationId");
 
+      // Загружаем актуальную организацию, чтобы избежать ошибки "Не заполнено обязательное поле: orgName"
+      const newOrg = await organizationApi.get().catch(() => null);
+      if (newOrg) setOrg(newOrg);
+
+      const updatedParams = { ...formValues };
+      if (newOrg?.name) updatedParams.orgName = newOrg.name;
+      if (newOrg?.city) updatedParams.city = newOrg.city;
+      if (newOrg?.directorName || data.user?.name) updatedParams.directorName = newOrg?.directorName || data.user?.name;
+      if (newOrg?.inn) updatedParams.orgInn = newOrg.inn;
+      if (newOrg?.legalAddress) updatedParams.orgAddress = newOrg.legalAddress;
+
       setShowEmailPanel(false);
-      
-      if (pendingAction === "generate") onGenerate();
-      else if (pendingAction === "generateCustom") onGenerateCustom();
-      else if (pendingAction === "generateBatch") onGenerateBatch();
-      setPendingAction(null);
+      await runPending(updatedParams);
     } catch (e: any) {
       const err = e.response?.data?.error ?? "";
       if (e.response?.status === 409 || String(err).includes("занят") || String(err).includes("зарегистрирован")) {
@@ -453,11 +494,22 @@ export default function DocumentsPage() {
       localStorage.removeItem("guestEmailAttached");
       localStorage.removeItem("guest_db");
       
+      // Сбрасываем гостевой адаптер, чтобы запросы пошли на реальный бэкенд
+      api.defaults.adapter = undefined;
+
+      // Загружаем актуальную организацию, чтобы избежать ошибки "Не заполнено обязательное поле: orgName"
+      const newOrg = await organizationApi.get().catch(() => null);
+      if (newOrg) setOrg(newOrg);
+
+      const updatedParams = { ...formValues };
+      if (newOrg?.name) updatedParams.orgName = newOrg.name;
+      if (newOrg?.city) updatedParams.city = newOrg.city;
+      if (newOrg?.directorName || data.user?.name) updatedParams.directorName = newOrg?.directorName || data.user?.name;
+      if (newOrg?.inn) updatedParams.orgInn = newOrg.inn;
+      if (newOrg?.legalAddress) updatedParams.orgAddress = newOrg.legalAddress;
+
       setShowEmailPanel(false);
-      if (pendingAction === "generate") onGenerate();
-      else if (pendingAction === "generateCustom") onGenerateCustom();
-      else if (pendingAction === "generateBatch") onGenerateBatch();
-      setPendingAction(null);
+      await runPending(updatedParams);
     } catch (e: any) {
       const err = e.response?.data?.error ?? "";
       if (e.response?.status === 401 || String(err).includes("Неверный")) {
@@ -497,7 +549,7 @@ export default function DocumentsPage() {
 
   const onDownload = async (id: string, title: string) => {
     try {
-      await download(id, `${title}.docx`);
+      await documentsApi.download(id, `${title}.docx`);
     } catch (e: any) {
       alert(e.message ?? "Ошибка скачивания");
     }
@@ -627,18 +679,7 @@ export default function DocumentsPage() {
       return;
     }
 
-    if (isSubmittingRef.current) return;
-    isSubmittingRef.current = true;
-    setBatchGenerating(true);
-    try {
-      await batchApi.generateBatch(selected.id, batchFile, selected.title);
-      closeForm();
-    } catch (e: any) {
-      alert(e.message ?? "Ошибка генерации");
-    } finally {
-      isSubmittingRef.current = false;
-      setBatchGenerating(false);
-    }
+    await runBatchCore();
   };
 
   const byCategory = templates.reduce<Record<string, DocumentType[]>>(

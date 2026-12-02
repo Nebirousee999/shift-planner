@@ -97,8 +97,19 @@ export const documentsApi = {
     const res = await fetch(`${API_URL}/documents/${id}/download`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!res.ok) throw new Error("Ошибка скачивания");
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      const status = res.status;
+      if (status === 402 || status === 403) {
+        throw new Error("Скачивание документов доступно на тарифе Pro");
+      }
+      throw new Error(
+        typeof err.error === "string" ? err.error : `Ошибка скачивания (${status})`
+      );
+    }
     const blob = await res.blob();
+    if (blob.size === 0) throw new Error("Файл пуст (ошибка на сервере)");
+    
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -106,7 +117,9 @@ export const documentsApi = {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    
+    // ВАЖНО: отзываем ссылку с задержкой, иначе браузер отменит скачивание
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
   },
 
   preview: async (
