@@ -1267,8 +1267,8 @@ export default function DocumentsPage() {
                   <button onClick={() => setShowEmailPanel(false)} className="absolute top-3 right-3 text-slate-400 hover:text-slate-700">
                     <X className="w-4 h-4" />
                   </button>
-                  <h3 className="font-semibold text-slate-900 mb-1">Сохранить данные</h3>
-                  <p className="text-xs text-slate-500 mb-3">Введите почту, чтобы сгенерировать документ.</p>
+                  <h3 className="font-semibold text-slate-900 mb-1">Сгенерировать документ</h3>
+                  <p className="text-xs text-slate-500 mb-3">Укажите почту, чтобы скачать документ.</p>
 
                   {emailMode === "login" && (
                     <div className="mb-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
@@ -1299,20 +1299,23 @@ export default function DocumentsPage() {
                   )}
 
                   {emailMode === "input" && (
-                    <div className="flex gap-2">
-                      <input
-                        type="email"
-                        value={guestEmail}
-                        onChange={(e) => { setGuestEmail(e.target.value); setEmailError(false); }}
-                        placeholder="your@email.ru"
-                        className={`!py-1.5 !px-3 !text-sm !w-full ${emailError ? "!border-red-500" : ""}`}
-                      />
-                      <button onClick={handleAttachEmail} disabled={isRegistering} className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-medium hover:bg-brand-700 whitespace-nowrap flex items-center gap-1">
-                        {isRegistering ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-                        {isRegistering ? "..." : "Сохранить"}
-                      </button>
-                    </div>
-                  )}
+                      <div>
+                        <div className="flex gap-2">
+                          <input
+                            type="email"
+                            value={guestEmail}
+                            onChange={(e) => { setGuestEmail(e.target.value); setEmailError(false); }}
+                            placeholder="Ваша почта"
+                            className={`!py-1.5 !px-3 !text-sm !w-full ${emailError ? "!border-red-500" : ""}`}
+                          />
+                          <button onClick={handleAttachEmail} disabled={isRegistering} className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-medium hover:bg-brand-700 whitespace-nowrap flex items-center justify-center gap-1">
+                            {isRegistering ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+                            {isRegistering ? "..." : "Сгенерировать"}
+                          </button>
+                        </div>
+                        <p className="text-[10px] text-slate-400 mt-2 leading-tight">Создадим аккаунт и пришлём пароль на почту.</p>
+                      </div>
+                    )}
                 </div>
               )}
 

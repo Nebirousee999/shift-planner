@@ -371,7 +371,7 @@ export default function NavBar() {
         </div>
       )}
       <p className="text-sm text-amber-900 mb-2">
-        {emailMode === "input" ? "Введите вашу почту, чтобы сохранить данные:" : "Или укажите другую почту:"}
+        {emailMode === "input" ? "Укажите почту — сохраним ваш график, сотрудников и настройки. Ничего не потеряется:" : "Или укажите другую почту:"}
       </p>
       <div className="flex gap-2">
         <input
@@ -379,13 +379,14 @@ export default function NavBar() {
           type="email"
           value={guestEmail}
           onChange={(e) => { setGuestEmail(e.target.value); setEmailError(false); }}
-          placeholder="your@email.ru"
+          placeholder="Ваша почта"
           className={`py-1.5 px-3 text-sm w-full max-w-xs rounded-lg bg-white border ${emailError ? "border-red-500 ring-2 ring-red-500/20" : "border-amber-300"}`}
         />
         <button onClick={() => { trackOnce("nav_click_attach"); handleAttachEmail(); }} className="px-4 py-1.5 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 transition-colors whitespace-nowrap">
-          Привязать
+          Сохранить график
         </button>
       </div>
+      <p className="text-xs text-slate-500 mt-2">Создадим аккаунт и пришлём пароль на почту</p>
     </div>
   );
 

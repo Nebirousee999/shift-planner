@@ -31,7 +31,7 @@ export const mailerService = {
         // ВОТ ЗДЕСЬ НУЖЕН ПОЛНОЦЕННЫЙ HTML:
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6;">
-            <h2 style="color: #2563eb; margin-bottom: 16px;">Привет, ${name}!</h2>
+            <h2 style="color: #2563eb; margin-bottom: 16px;">Здравствуйте!</h2>
             <p style="font-size: 16px;">Для вас создан аккаунт в сервисе «Планировщик смен».</p>
             
             <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 20px 0;">
@@ -117,7 +117,7 @@ export const mailerService = {
         subject: "Ваш график смен готов и сохранен!",
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6;">
-            <h2 style="color: #2563eb; margin-bottom: 16px;">Привет, ${name}!</h2>
+            <h2 style="color: #2563eb; margin-bottom: 16px;">Здравствуйте!</h2>
             <p style="font-size: 16px;">Ваш график успешно сохранен в личном кабинете «Планировщик смен».</p>
             
             <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 20px 0;">
@@ -161,7 +161,7 @@ export const mailerService = {
         subject: "Ссылка на бота MAX",
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b; line-height: 1.6;">
-            <h2 style="color: #2563eb; margin-bottom: 16px;">Привет, ${name}!</h2>
+            <h2 style="color: #2563eb; margin-bottom: 16px;">Здравствуйте!</h2>
             <p style="font-size: 16px;">Руководитель настроил бота в мессенджере MAX для вашей компании.</p>
             <p style="font-size: 16px;">Перейдите по ссылке и нажмите «Начать», чтобы получать уведомления о ваших сменах:</p>
             <div style="margin: 24px 0;">

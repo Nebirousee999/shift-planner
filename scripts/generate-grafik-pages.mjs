@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Генерирует 13 статичных страниц /grafik-* в frontend/public/ + sitemap.xml
+// Генерирует статичные страницы /grafik-* в frontend/public/ + sitemap.xml
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,14 +12,21 @@ const now = new Date();
 const YEAR = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
 const LASTMOD = now.toISOString().slice(0, 10);
 
-// Читаем статьи для sitemap
+// Читаем статьи (slug + дата публикации) для sitemap
 const blogDataPath = path.join(here, "..", "frontend", "src", "data", "blogData.ts");
-let blogSlugs = [];
+let blogPosts = [];
 if (fs.existsSync(blogDataPath)) {
   const blogSrc = fs.readFileSync(blogDataPath, "utf8");
-  blogSlugs = [...blogSrc.matchAll(/slug:\s*["']([^"']+)["']/g)].map(m => m[1]);
+  const slugMatches = [...blogSrc.matchAll(/slug:\s*["']([^"']+)["']/g)];
+  blogPosts = slugMatches.map(m => {
+    const from = m.index + m[0].length;
+    const to = blogSrc.indexOf("slug:", from);
+    const block = blogSrc.slice(from, to === -1 ? undefined : to);
+    const dateMatch = block.match(/date:\s*["']([^"']+)["']/);
+    return { slug: m[1], date: dateMatch ? dateMatch[1] : null };
+  });
 }
-console.log("Found blog slugs:", blogSlugs.length);
+console.log("Found blog posts:", blogPosts.length);
 
 const MONTHS = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
 const DOW = ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
@@ -45,7 +52,7 @@ const PATTERNS = [
       "При 12-часовых сменах годовая выработка — около 2 100–2 200 часов на человека.",
       "Для покрытия 24/7 одной 12-часовой командой нужно 4 сотрудника."
     ] },
-  { slug: "grafik-sutki-cherez-troe", cycle: "1/3", kind: "cycle", work: 1, off: 3, hours: 24, сутки: true,
+  { slug: "grafik-sutki-cherez-troe", cycle: "1/3", kind: "cycle", work: 1, off: 3, hours: 24, is24: true,
     name: "График сутки через трое (1/3)",
     title: "График сутки через трое на {Y} год — календарь и смены",
     desc: "Календарь графика сутки через трое (1/3) на {Y} год: сколько суточных смен и часов. Рассчитайте оплату в онлайн-калькуляторе.",
@@ -55,7 +62,7 @@ const PATTERNS = [
       "Переработка сверх нормы компенсируется по ТК РФ (ст. 152) — считайте её в калькуляторе.",
       "Для непрерывного дежурства достаточно 4 человек в команде."
     ] },
-  { slug: "grafik-sutki-cherez-sutki", cycle: "1/1", kind: "cycle", work: 1, off: 1, hours: 24, сутки: true,
+  { slug: "grafik-sutki-cherez-sutki", cycle: "1/1", kind: "cycle", work: 1, off: 1, hours: 24, is24: true,
     name: "График сутки через сутки (1/1)",
     title: "График сутки через сутки на {Y} год — календарь и смены",
     desc: "Календарь графика сутки через сутки (1/1) на {Y} год: количество суточных смен и часов. Посчитайте зарплату онлайн.",
@@ -64,7 +71,7 @@ const PATTERNS = [
       "В месяце выходит около 15 суточных смен — это заметно больше нормы, переработки обязательны к компенсации.",
       "Удобно считать в калькуляторе: он сам покажет переработку относительно нормы часов месяца."
     ] },
-  { slug: "grafik-sutki-cherez-dvoe", cycle: "1/2", kind: "cycle", work: 1, off: 2, hours: 24, сутки: true,
+  { slug: "grafik-sutki-cherez-dvoe", cycle: "1/2", kind: "cycle", work: 1, off: 2, hours: 24, is24: true,
     name: "График сутки через двое (1/2)",
     title: "График сутки через двое на {Y} год — календарь и смены",
     desc: "Календарь графика сутки через двое (1/2) на {Y} год: сколько суточных смен в месяце и часов за год. Онлайн-расчёт оплаты.",
@@ -225,7 +232,7 @@ function pageHtml(p) {
   const perMonth = Math.round(shifts / 12 * 10) / 10;
   const cards = [
     { lbl: "Смен за год", val: shifts, cls: "blue" },
-    { lbl: p.su ? "Часов (24ч смены)" : `Часов (при ${p.hours}ч)`, val: hours },
+    { lbl: p.is24 ? "Часов (24ч смены)" : `Часов (при ${p.hours}ч)`, val: hours },
     ...(night ? [{ lbl: "Ночных смен", val: nightShifts }] : []),
     { lbl: "В среднем в месяц", val: perMonth }
   ];
@@ -243,6 +250,19 @@ function pageHtml(p) {
 <title>${p.title.replace(/\{Y\}/g, YEAR)}</title>
 <meta name="description" content="${p.desc.replace(/\{Y\}/g, YEAR)}">
 <link rel="canonical" href="${DOMAIN}/${p.slug}/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${p.title.replace(/\{Y\}/g, YEAR)}">
+<meta property="og:description" content="${p.desc.replace(/\{Y\}/g, YEAR)}">
+<meta property="og:url" content="${DOMAIN}/${p.slug}/">
+<meta property="og:image" content="${DOMAIN}/og-cover.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:site_name" content="Планировщик смен">
+<meta property="og:locale" content="ru_RU">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${p.title.replace(/\{Y\}/g, YEAR)}">
+<meta name="twitter:description" content="${p.desc.replace(/\{Y\}/g, YEAR)}">
+<meta name="twitter:image" content="${DOMAIN}/og-cover.png">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>${CSS}</style>
 </head>
@@ -258,7 +278,7 @@ function pageHtml(p) {
   <h2>Календарь на ${YEAR} год (старт цикла — 1 января)</h2>
   <div class="months">${MONTHS.map((_, m) => monthHtml(p, m)).join("\n")}</div>
   <div class="note">
-    <span><span class="dot" style="background:#3b82f6"></span>Рабочий день${p.su ? " (сутки)" : ""}</span>
+    <span><span class="dot" style="background:#3b82f6"></span>Рабочий день${p.is24 ? " (сутки)" : ""}</span>
     ${night ? '<span><span class="dot" style="background:#1e293b"></span>Ночная смена</span>' : ""}
     <span><span class="dot" style="background:#f1f5f9;border:1px solid #e2e8f0"></span>Выходной</span>
   </div>
@@ -289,7 +309,8 @@ for (const p of PATTERNS) {
   const dir = path.join(OUT, p.slug);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "index.html"), pageHtml(p));
-  console.log(`OK  /${p.slug}/  (${p.cycle}, ${shiftType(p, new Date(YEAR, 0, 1)) === "D" ? "дневные" : "с ночными"})`);
+  const kindLabel = p.is24 ? "сутки" : (p.seq?.includes("N") ? "с ночными" : "дневные");
+  console.log(`OK  /${p.slug}/  (${p.cycle}, ${kindLabel})`);
 }
 
 // ── Sitemap ──
@@ -298,7 +319,7 @@ const urls = [
   { loc: `${DOMAIN}/calc`, pr: "0.9", freq: "weekly" },
   ...PATTERNS.map(p => ({ loc: `${DOMAIN}/${p.slug}/`, pr: "0.8", freq: "monthly" })),
   { loc: `${DOMAIN}/blog`, pr: "0.7", freq: "weekly" },
-  ...blogSlugs.map(slug => ({ loc: `${DOMAIN}/blog/${slug}`, pr: "0.6", freq: "monthly" })),
+  ...blogPosts.map(b => ({ loc: `${DOMAIN}/blog/${b.slug}`, pr: "0.6", freq: "monthly", lastmod: b.date })),
   { loc: `${DOMAIN}/about`, pr: "0.4", freq: "monthly" },
   { loc: `${DOMAIN}/privacy`, pr: "0.2", freq: "yearly" },
   { loc: `${DOMAIN}/terms`, pr: "0.2", freq: "yearly" },
@@ -306,7 +327,7 @@ const urls = [
 ];
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map(u => `  <url><loc>${u.loc}</loc><lastmod>${LASTMOD}</lastmod><changefreq>${u.freq}</changefreq><priority>${u.pr}</priority></url>`).join("\n")}
+${urls.map(u => `  <url><loc>${u.loc}</loc><lastmod>${u.lastmod || LASTMOD}</lastmod><changefreq>${u.freq}</changefreq><priority>${u.pr}</priority></url>`).join("\n")}
 </urlset>`;
 fs.writeFileSync(path.join(OUT, "sitemap.xml"), sitemap);
 console.log(`OK  sitemap.xml (${urls.length} URL, lastmod ${LASTMOD})`);

@@ -290,35 +290,112 @@ export const guestAdapter: AxiosAdapter = async (config: InternalAxiosRequestCon
     ];
   }
   
-  // Заглушка для Табеля
+  // Заглушка для Табеля (динамическая, читает из db.weeks)
   else if (url.includes("/timesheet")) {
-    const tsNow = new Date();
-    const tsYear = tsNow.getFullYear();
-    const tsMonth = tsNow.getMonth() + 1;
+    const urlObj = new URL(url, "http://localhost");
+    const qYear = Number(urlObj.searchParams.get("year")) || new Date().getFullYear();
+    const qMonth = Number(urlObj.searchParams.get("month")) || new Date().getMonth();
+    
+    const tsYear = qYear;
+    const tsMonth = qMonth + 1;
     const daysInMonth = new Date(tsYear, tsMonth, 0).getDate();
+
+    const allShifts = (db.weeks || []).flatMap((w: any) => w.shifts || []);
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    let totalAttendance = 0;
+    let totalHoursFact = 0;
+    let totalHoursPlan = 0;
+    let totalGrossFact = 0;
+    let totalGrossPlan = 0;
+
+    const dbUsers = db.users || GUEST_SEED.employees;
+
+    const users = dbUsers.map((emp: any) => {
+      let uHoursFact = 0;
+      let uHoursPlan = 0;
+      let uAttendance = 0;
+
+      const days = Array.from({ length: daysInMonth }, (_, i) => {
+        const d = i + 1;
+        const dateStr = `${tsYear}-${String(tsMonth).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        const dow = new Date(dateStr + "T00:00:00Z").getUTCDay();
+        const isWeekend = dow === 0 || dow === 6;
+        const isFuture = dateStr > todayStr;
+
+        const shift = allShifts.find((s: any) => 
+          String(s.userId) === String(emp.id) && 
+          String(s.shiftDate).slice(0, 10) === dateStr
+        );
+        
+        let cell: any = { status: "V" };
+        
+        if (shift) {
+          const start = String(shift.startTime || "09:00").split(":").map(Number);
+          const end = String(shift.endTime || "18:00").split(":").map(Number);
+          let mins = (end[0] * 60 + end[1]) - (start[0] * 60 + start[1]);
+          if (mins <= 0) mins += 24 * 60;
+          const hrs = mins / 60;
+          
+          if (isFuture) {
+            uHoursPlan += hrs;
+            cell = { status: null, plannedHours: Math.round(hrs * 10) / 10, templateName: "Смена" };
+          } else {
+            uHoursFact += hrs;
+            uAttendance++;
+            cell = { status: "YA", hours: Math.round(hrs * 10) / 10, templateName: "Смена" };
+          }
+        }
+        
+        return { date: dateStr, isWeekend, isFuture, cell };
+      });
+
+      const rate = Number(emp.hourlyRate || 0);
+      const uGrossFact = uHoursFact * rate;
+      const uGrossPlan = uHoursPlan * rate;
+
+      totalAttendance += uAttendance;
+      totalHoursFact += uHoursFact;
+      totalHoursPlan += uHoursPlan;
+      totalGrossFact += uGrossFact;
+      totalGrossPlan += uGrossPlan;
+
+      return {
+        id: emp.id, 
+        name: emp.name, 
+        position: emp.position || "",
+        paymentType: emp.paymentType || "HOURLY", 
+        employmentType: emp.employmentType || "SHTAT",
+        days, 
+        totalHoursFact: Math.round(uHoursFact * 10) / 10, 
+        totalHoursPlan: Math.round(uHoursPlan * 10) / 10,
+        totalPayGrossFact: Math.round(uGrossFact), 
+        totalPayGrossPlan: Math.round(uGrossPlan),
+        totalPayNetFact: Math.round(uGrossFact * 0.87),
+        totalPayNetPlan: Math.round(uGrossPlan * 0.87),
+        attendanceDays: uAttendance
+      };
+    });
+
     data = {
-      users: GUEST_SEED.employees.map((emp: any) => ({
-        id: emp.id,
-        name: emp.name,
-        position: emp.position,
-        paymentType: emp.paymentType,
-        employmentType: emp.employmentType,
-        days: Array.from({ length: daysInMonth }, (_, i) => ({
-          date: `${tsYear}-${String(tsMonth).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`,
-          cell: { status: null },
-          isWeekend: false
-        })),
-        totalHours: 0,
-        totalPayGross: 0,
-        totalPayNet: 0
-      })),
+      users,
       daysInMonth,
-      totals: { attendance: 0, hours: 0, gross: 0, tax: 0, net: 0 },
+      totals: { 
+        attendance: totalAttendance, 
+        hoursFact: Math.round(totalHoursFact * 10) / 10, 
+        hoursPlan: Math.round(totalHoursPlan * 10) / 10,
+        grossFact: Math.round(totalGrossFact), 
+        grossPlan: Math.round(totalGrossPlan),
+        tax: Math.round(totalGrossFact * 0.13), 
+        netFact: Math.round(totalGrossFact * 0.87),
+        netPlan: Math.round(totalGrossPlan * 0.87)
+      },
       taxRate: 13,
       timeTrackingOn: false
     };
   }
-  // Для всех остальных GET-запросов возвращаем пустой массив
+  
+          // Для всех остальных GET-запросов возвращаем пустой массив
   else if (method === "get" && data === null) {
     data = [];
   }

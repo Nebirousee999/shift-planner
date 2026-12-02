@@ -38,6 +38,7 @@ export default function BlogPage() {
         headline: a.title,
         url: `https://shift-planner.ru/blog/${a.slug}`,
         datePublished: a.date,
+        image: "https://shift-planner.ru/og-cover.png",
       })),
     };
     const script = document.createElement("script");

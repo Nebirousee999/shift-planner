@@ -16,6 +16,8 @@ export default function LandingHeader({ onStartGuest }: { onStartGuest?: (source
   const navigate = useNavigate();
   const { pathname } = useLocation(); // <-- Добавили
   const token = useAuth((s) => s.token);
+  const isGuest = localStorage.getItem("isGuest") === "true";
+  const isRealUser = !!token && token !== "guest-mock" && !isGuest;
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -93,7 +95,7 @@ export default function LandingHeader({ onStartGuest }: { onStartGuest?: (source
         {/* Десктоп-кнопки */}
         <div className="hidden md:flex items-center gap-3">
           
-          {token ? (
+          {isRealUser ? (
             <button
               onClick={() => navigate("/dashboard")}
               className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-xl hover:bg-slate-800 transition-colors shadow-sm hover:shadow"
@@ -145,7 +147,7 @@ export default function LandingHeader({ onStartGuest }: { onStartGuest?: (source
             ))}
             <div className="pt-3 border-t border-slate-100 space-y-2">
               
-              {token ? (
+              {isRealUser ? (
                 <button
                   onClick={() => { setMobileOpen(false); navigate("/dashboard"); }}
                   className="w-full px-3 py-2.5 text-sm font-medium bg-slate-900 text-white rounded-xl hover:bg-slate-800"

@@ -10,6 +10,7 @@ type CellStatus = "YA" | "V" | "VV" | "B" | "OT" | "NN" | "PR" | null;
 export type TimesheetCell = {
   status: CellStatus;
   hours?: number;
+  plannedHours?: number;
   shiftId?: string;
   templateName?: string | null;
 };
@@ -18,6 +19,7 @@ export type TimesheetDay = {
   date: string;
   dayNumber: number;
   isWeekend: boolean;
+  isFuture: boolean;
   cell: TimesheetCell;
 };
 
@@ -29,9 +31,12 @@ export type TimesheetUser = {
   paymentType: "HOURLY" | "MONTHLY";
   employmentType: "GPH" | "SHTAT";
   days: TimesheetDay[];
-  totalHours: number;
-  totalPayGross: number;
-  totalPayNet: number;
+  totalHoursFact: number;
+  totalHoursPlan: number;
+  totalPayGrossFact: number;
+  totalPayGrossPlan: number;
+  totalPayNetFact: number;
+  totalPayNetPlan: number;
   attendanceDays: number;
 };
 
@@ -54,7 +59,8 @@ export const timesheetService = {
     if (orgUsers.length === 0) {
       return {
         year, month, daysInMonth: lastDate, timeTrackingOn, taxRate,
-        users: [], totals: { hours: 0, gross: 0, net: 0, tax: 0, attendance: 0 },
+        users: [],
+        totals: { hoursFact: 0, hoursPlan: 0, grossFact: 0, grossPlan: 0, netFact: 0, netPlan: 0, tax: 0, attendance: 0 },
       };
     }
     const userIds = orgUsers.map((u) => u.id);
@@ -101,13 +107,15 @@ export const timesheetService = {
       const uSick = allSick.filter((s) => s.userId === user.id);
 
       const days: TimesheetDay[] = [];
-      let totalHours = 0;
+      let factHours = 0;
+      let planHours = 0;
       let attendanceDays = 0;
 
       for (let d = 1; d <= lastDate; d++) {
         const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
         const dow = new Date(dateStr + "T00:00:00Z").getUTCDay();
         const isWeekend = dow === 0 || dow === 6;
+        const isFuture = dateStr > today;
 
         const dayShift = uShifts.find((s) => String(s.shiftDate).slice(0, 10) === dateStr);
         const dayVac = uVac.find((v) => v.startDate <= dateStr && v.endDate >= dateStr);
@@ -122,61 +130,50 @@ export const timesheetService = {
           cell = { status: "B" };
         } else if (dayShift) {
           const tplName = dayShift.templateId ? tplMap.get(dayShift.templateId) ?? null : null;
-          const isPast = dateStr < today;
+          
+          const [sh, sm] = dayShift.startTime.split(":").map(Number);
+          const [eh, em] = dayShift.endTime.split(":").map(Number);
+          let mins = eh * 60 + em - (sh * 60 + sm);
+          if (mins <= 0) mins += 24 * 60;
+          const h = mins / 60;
 
-          // Приоритет: ПР > НН > Я/НН
-          if (dayShift.isNoShow) {
-            cell = { status: "PR", shiftId: dayShift.id, templateName: tplName };
-          } else if (dayShift.isUnknownAbsence) {
-            cell = { status: "NN", shiftId: dayShift.id, templateName: tplName };
-          } else if (timeTrackingOn) {
-            // Учёт времени включён: Я только при наличии отметок
-            if (dayEntry && dayEntry.clockOut) {
-              const h = (new Date(dayEntry.clockOut).getTime() - new Date(dayEntry.clockIn!).getTime()) / 3600000;
-              cell = { status: "YA", hours: Math.round(h * 10) / 10, shiftId: dayShift.id, templateName: tplName };
-              totalHours += h;
-              attendanceDays++;
-            } else if (isPast) {
-              cell = { status: "NN", shiftId: dayShift.id, templateName: tplName };
-            } else {
-              cell = { status: null, shiftId: dayShift.id, templateName: tplName };
-            }
+          if (isFuture) {
+            cell = { status: null, plannedHours: Math.round(h * 10) / 10, shiftId: dayShift.id, templateName: tplName };
+            planHours += h;
           } else {
-            // Учёт выключен: только из дисциплины. Если смена прошла — Я по умолчанию
-            if (isPast) {
-              const [sh, sm] = dayShift.startTime.split(":").map(Number);
-              const [eh, em] = dayShift.endTime.split(":").map(Number);
-              let mins = eh * 60 + em - (sh * 60 + sm);
-              if (mins <= 0) mins += 24 * 60;
-              const h = mins / 60;
-              cell = { status: "YA", hours: Math.round(h * 10) / 10, shiftId: dayShift.id, templateName: tplName };
-              totalHours += h;
-              attendanceDays++;
+            if (dayShift.isNoShow) {
+              cell = { status: "PR", shiftId: dayShift.id, templateName: tplName };
+            } else if (dayShift.isUnknownAbsence) {
+              cell = { status: "NN", shiftId: dayShift.id, templateName: tplName };
+            } else if (timeTrackingOn) {
+              if (dayEntry && dayEntry.clockOut) {
+                const fh = (new Date(dayEntry.clockOut).getTime() - new Date(dayEntry.clockIn!).getTime()) / 3600000;
+                cell = { status: "YA", hours: Math.round(fh * 10) / 10, shiftId: dayShift.id, templateName: tplName };
+                factHours += fh;
+                attendanceDays++;
+              } else {
+                cell = { status: "NN", shiftId: dayShift.id, templateName: tplName };
+              }
             } else {
-              cell = { status: null, shiftId: dayShift.id, templateName: tplName };
+              cell = { status: "YA", hours: Math.round(h * 10) / 10, shiftId: dayShift.id, templateName: tplName };
+              factHours += h;
+              attendanceDays++;
             }
           }
         } else if (isWeekend) {
-          // Выходной без смены
           cell = { status: user.paymentType === "MONTHLY" ? "VV" : "V" };
         } else {
-          // Будний день без смены
           cell = { status: "V" };
         }
 
-        days.push({ date: dateStr, dayNumber: d, isWeekend, cell });
+        days.push({ date: dateStr, dayNumber: d, isWeekend, isFuture, cell });
       }
 
       const rate = Number(user.hourlyRate || 0);
-      const workingDaysInMonth = days.filter((d) => !d.isWeekend).length;
-
-      let totalPayGross = 0;
-      if (user.paymentType === "MONTHLY") {
-        totalPayGross = rate;
-      } else {
-        totalPayGross = totalHours * rate;
-      }
-      const totalPayNet = totalPayGross * (1 - taxRate / 100);
+      const factGross = user.paymentType === "MONTHLY" ? rate : factHours * rate;
+      const planGross = user.paymentType === "MONTHLY" ? 0 : planHours * rate;
+      const factNet = factGross * (1 - taxRate / 100);
+      const planNet = planGross * (1 - taxRate / 100);
 
       return {
         id: user.id,
@@ -186,24 +183,32 @@ export const timesheetService = {
         paymentType: user.paymentType,
         employmentType: user.employmentType,
         days,
-        totalHours: Math.round(totalHours * 10) / 10,
-        totalPayGross: Math.round(totalPayGross),
-        totalPayNet: Math.round(totalPayNet),
+        totalHoursFact: Math.round(factHours * 10) / 10,
+        totalHoursPlan: Math.round(planHours * 10) / 10,
+        totalPayGrossFact: Math.round(factGross),
+        totalPayGrossPlan: Math.round(planGross),
+        totalPayNetFact: Math.round(factNet),
+        totalPayNetPlan: Math.round(planNet),
         attendanceDays,
       };
     });
 
-    const totalGross = result.reduce((s, u) => s + u.totalPayGross, 0);
-    const totalNet = result.reduce((s, u) => s + u.totalPayNet, 0);
+    const totalGrossFact = result.reduce((s, u) => s + u.totalPayGrossFact, 0);
+    const totalGrossPlan = result.reduce((s, u) => s + u.totalPayGrossPlan, 0);
+    const totalNetFact = result.reduce((s, u) => s + u.totalPayNetFact, 0);
+    const totalNetPlan = result.reduce((s, u) => s + u.totalPayNetPlan, 0);
 
     return {
       year, month, daysInMonth: lastDate, timeTrackingOn, taxRate,
       users: result,
       totals: {
-        hours: Math.round(result.reduce((s, u) => s + u.totalHours, 0) * 10) / 10,
-        gross: totalGross,
-        net: totalNet,
-        tax: totalGross - totalNet,
+        hoursFact: Math.round(result.reduce((s, u) => s + u.totalHoursFact, 0) * 10) / 10,
+        hoursPlan: Math.round(result.reduce((s, u) => s + u.totalHoursPlan, 0) * 10) / 10,
+        grossFact: totalGrossFact,
+        grossPlan: totalGrossPlan,
+        netFact: totalNetFact,
+        netPlan: totalNetPlan,
+        tax: totalGrossFact - totalNetFact,
         attendance: result.reduce((s, u) => s + u.attendanceDays, 0),
       },
     };

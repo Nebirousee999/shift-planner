@@ -5,6 +5,7 @@ export type TimesheetCellStatus = "YA" | "V" | "VV" | "B" | "OT" | "NN" | "PR" |
 export type TimesheetCell = {
   status: TimesheetCellStatus;
   hours?: number;
+  plannedHours?: number;
   shiftId?: string;
   templateName?: string | null;
 };
@@ -13,6 +14,7 @@ export type TimesheetDay = {
   date: string;
   dayNumber: number;
   isWeekend: boolean;
+  isFuture: boolean;
   cell: TimesheetCell;
 };
 
@@ -24,9 +26,12 @@ export type TimesheetUser = {
   paymentType: "HOURLY" | "MONTHLY";
   employmentType: "GPH" | "SHTAT";
   days: TimesheetDay[];
-  totalHours: number;
-  totalPayGross: number;
-  totalPayNet: number;
+  totalHoursFact: number;
+  totalHoursPlan: number;
+  totalPayGrossFact: number;
+  totalPayGrossPlan: number;
+  totalPayNetFact: number;
+  totalPayNetPlan: number;
   attendanceDays: number;
 };
 
@@ -37,7 +42,16 @@ export type TimesheetResponse = {
   timeTrackingOn: boolean;
   taxRate: number;
   users: TimesheetUser[];
-  totals: { hours: number; gross: number; net: number; tax: number; attendance: number };
+  totals: {
+    hoursFact: number;
+    hoursPlan: number;
+    grossFact: number;
+    grossPlan: number;
+    netFact: number;
+    netPlan: number;
+    tax: number;
+    attendance: number;
+  };
 };
 
 export const timesheetApi = {

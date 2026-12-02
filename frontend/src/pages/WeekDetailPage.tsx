@@ -247,21 +247,22 @@ export default function WeekDetailPage() {
         </div>
       )}
       <p className="text-sm text-amber-900 mb-2">
-        {emailMode === "input" ? "Введите вашу почту, чтобы сохранить данные:" : "Или укажите другую почту:"}
+        {emailMode === "input" ? "Укажите почту — сохраним расписание и сотрудников:" : "Или укажите другую почту:"}
       </p>
       <div className="flex gap-2">
         <input
           type="email"
           value={guestEmail}
           onChange={(e) => { setGuestEmail(e.target.value); setEmailError(false); }}
-          placeholder="your@email.ru"
+          placeholder="Ваша почта"
           className={`py-1.5 px-3 text-sm w-full max-w-xs rounded-lg bg-white border ${emailError ? "border-red-500 ring-2 ring-red-500/20" : "border-amber-300"}`}
         />
         <button onClick={() => { trackOnce("week_click_attach"); handleAttachEmail(); }} disabled={authBusy} className="px-4 py-1.5 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700 disabled:opacity-50 transition-colors whitespace-nowrap flex items-center gap-2">
           {authBusy && <Loader2 className="w-4 h-4 animate-spin" />}
-          {authBusy ? "Сохранение..." : "Привязать"}
+          {authBusy ? "Сохранение..." : "Сохранить расписание"}
         </button>
       </div>
+      <p className="text-[11px] text-slate-500 mt-2">Создадим аккаунт и пришлём пароль на почту</p>
     </div>
   );
 

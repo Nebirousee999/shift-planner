@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useParams, Link, useNavigate, Navigate } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import LandingHeader from "../components/landing/LandingHeader";
 import LandingFooter from "../components/landing/LandingFooter";
@@ -15,6 +15,34 @@ const ulClass = "list-disc pl-6 mb-6 space-y-2 text-slate-600 text-base sm:text-
 const olClass = "list-decimal pl-6 mb-6 space-y-2 text-slate-600 text-base sm:text-lg marker:text-brand-500 font-medium";
 const linkClass = "text-brand-600 font-medium hover:text-brand-700 underline decoration-brand-200 underline-offset-4 transition-colors cursor-pointer";
 const imgClass = "w-full h-64 sm:h-80 object-cover rounded-2xl shadow-sm mb-8 mt-4 border border-slate-100";
+
+function BlogNotFound() {
+  useEffect(() => {
+    const metaEl = document.createElement("meta");
+    metaEl.name = "robots";
+    metaEl.content = "noindex, follow";
+    document.head.appendChild(metaEl);
+    const prevTitle = document.title;
+    document.title = "Статья не найдена — Планировщик смен";
+    return () => {
+      document.head.removeChild(metaEl);
+      document.title = prevTitle;
+    };
+  }, []);
+  return (
+    <div className="min-h-screen bg-white">
+      <LandingHeader />
+      <main className="max-w-3xl mx-auto px-4 py-20 text-center">
+        <h1 className="text-3xl font-bold text-slate-900 mb-4">Статья не найдена</h1>
+        <p className="text-slate-600 mb-8">Возможно, статья была перемещена или её адрес указан с опечаткой.</p>
+        <Link to="/blog" className="inline-flex items-center gap-2 bg-brand-600 text-white px-6 py-3 rounded-xl font-semibold hover:bg-brand-700 transition-colors">
+          Перейти в блог
+        </Link>
+      </main>
+      <LandingFooter />
+    </div>
+  );
+}
 
 export default function BlogArticlePage() {
   const { slug } = useParams<{ slug: string }>();
@@ -50,6 +78,7 @@ export default function BlogArticlePage() {
         "publisher": { "@type": "Organization", "name": "Планировщик смен", "logo": { "@type": "ImageObject", "url": "https://shift-planner.ru/favicon.svg" } },
         "image": "https://shift-planner.ru/favicon.svg",
         "datePublished": articleInfo.date,
+        "dateModified": articleInfo.date,
         "url": `https://shift-planner.ru/blog/${slug}`
       };
       
@@ -58,33 +87,58 @@ export default function BlogArticlePage() {
       linkCanonical.setAttribute("href", `https://shift-planner.ru/blog/${slug}`);
       document.head.appendChild(linkCanonical);
 
-      // Обновляем OG-теги для SPA
-      const setMeta = (property: string, content: string) => {
-        const el = document.querySelector(`meta[property="${property}"]`);
-        if (el) el.setAttribute('content', content);
+      // Обновляем OG-теги для SPA (создаём, если их нет в index.html)
+      const createdMeta: HTMLMetaElement[] = [];
+      const ensureMeta = (property: string, content: string) => {
+        let el = document.querySelector(`meta[property="${property}"]`) as HTMLMetaElement | null;
+        if (!el) {
+          el = document.createElement("meta");
+          el.setAttribute("property", property);
+          document.head.appendChild(el);
+          createdMeta.push(el);
+        }
+        el.setAttribute("content", content);
       };
-      setMeta('og:title', articleInfo.title);
-      setMeta('og:description', articleInfo.description);
-      setMeta('og:url', `https://shift-planner.ru/blog/${slug}`);
+      ensureMeta("og:type", "article");
+      ensureMeta("og:title", articleInfo.title);
+      ensureMeta("og:description", articleInfo.description);
+      ensureMeta("og:url", `https://shift-planner.ru/blog/${slug}`);
+      // Поместите обложку 1200×630 по этому пути или замените URL на реальный
+      ensureMeta("og:image", "https://shift-planner.ru/og-cover.png");
 
 
+      const jsonLdBreadcrumb = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Главная", "item": "https://shift-planner.ru/" },
+          { "@type": "ListItem", "position": 2, "name": "Блог", "item": "https://shift-planner.ru/blog" },
+          { "@type": "ListItem", "position": 3, "name": articleInfo.title, "item": `https://shift-planner.ru/blog/${slug}` }
+        ]
+      };
       const scriptArticle = document.createElement("script");
       scriptArticle.type = "application/ld+json";
       scriptArticle.innerHTML = JSON.stringify(jsonLdArticle);
       document.head.appendChild(scriptArticle);
+      const scriptBreadcrumb = document.createElement("script");
+      scriptBreadcrumb.type = "application/ld+json";
+      scriptBreadcrumb.innerHTML = JSON.stringify(jsonLdBreadcrumb);
+      document.head.appendChild(scriptBreadcrumb);
 
       return () => {
         document.title = prevTitle;
         if (created && metaEl) document.head.removeChild(metaEl);
         else if (metaEl) metaEl.content = prevDesc;
         document.head.removeChild(scriptArticle);
+        document.head.removeChild(scriptBreadcrumb);
         document.head.removeChild(linkCanonical);
+        createdMeta.forEach((m) => document.head.removeChild(m));
       };
     }
   }, [slug]);
 
   if (!meta) {
-    return <Navigate to="/blog" replace />;
+    return <BlogNotFound />;
   }
 
     const handleRegisterClick = async (source: string, target: string = "/demo/dashboard") => {
@@ -355,7 +409,7 @@ export default function BlogArticlePage() {
             </div>
 
             <h2 className={h2Class}>Условие для 240 часов: только коллективный договор</h2>
-            <p className={pClass}>Повышенный лимит в 240 часов возможен, только если он закреплён в коллективном договоре или отраслевом соглашении. Приказа директора или Правил внутреннего трудового распорядка (ПВТР) <b>недостаточно</b>. Без колдоговора лимит остаётся 120 часов.</p>
+            <p className={pClass}>Повышенный лимит в 240 часов возможен, только если он закреплён в коллективном договоре или отраслевом соглашении. Приказа директора или Правил внутреннего трудового распорядка (ПВТР) <b>недостаточно</b>. Без колдоговора лимит остаётся 120 часов. Отдельно лимит 240 часов не применяется к сотрудникам гос- и муниципальных учреждений, занятым по внутреннему совместительству свыше ¼ нормы.</p>
             <p className={pClass}>Работникам с вредными условиями труда 3.3 и 3.4 класса повышать лимит нельзя — для них жёсткое ограничение в 120 часов.</p>
 
             <h2 className={h2Class}>Шкала оплаты</h2>
@@ -370,7 +424,8 @@ export default function BlogArticlePage() {
             <p className={pClass}><Link to="/blog/summirovanny-uchet-rabochego-vremeni" className={linkClass}>Переработка определяется только по окончании учётного периода</Link>. Нельзя считать сверхурочные каждый месяц или неделю. Необходимо сравнить фактически отработанное время с нормой по производственному календарю за этот же период (письмо Минтруда №14-1/ООГ-6854).</p>
 
             <h2 className={h2Class}>Особые категории</h2>
-            <p className={pClass}>Предпенсионеры и работники с вредными условиями 3.1–3.2 класса могут привлекаться к сверхурочным только с их письменного согласия и при наличии медицинского заключения.</p>
+            <p className={pClass}>Пенсионеры, предпенсионеры и работники с вредными условиями труда 3.1–3.2 класса могут привлекаться к сверхурочной работе свыше 120 часов в год только при одновременном выполнении трёх условий: есть письменное согласие работника, отсутствуют медицинские противопоказания и работник письменно ознакомлен со своим правом отказаться от такой работы. Отказ в этой ситуации не считается дисциплинарным проступком.</p>
+            <p className={pClass}>Тем, у кого переработка за год превысила 120 часов, положен один оплачиваемый выходной в год для диспансеризации (новая часть ст. 185.1 ТК РФ).</p>
 
             <h2 className={h2Class}>Чек-лист работодателя</h2>
             <ul className={ulClass}>
@@ -433,7 +488,7 @@ export default function BlogArticlePage() {
 
             <h2 className={h2Class}>Как посчитать переработки по итогам периода</h2>
             <p className={pClass}><b>Формула:</b> Фактически отработано минус норма по производственному календарю за тот же период.</p>
-            <p className={pClass}><b>Пример:</b> За 3 месяца норма 512 ч, отработано 540. Переработка 28 часов: 20 часов полуторно, 8 в двойном размере. Подробнее об оплате сверхурочных читайте в статье <a href="/blog/sverhurochnye-pri-smennom-grafike-2026" className={linkClass}>«Сверхурочные при сменном графике в 2026 году»</a>.</p>
+            <p className={pClass}><b>Пример:</b> За 3 месяца норма 512 ч, отработано 540. Переработка 28 часов: 20 часов полуторно, 8 в двойном размере. Подробнее об оплате сверхурочных читайте в статье <Link to="/blog/sverhurochnye-pri-smennom-grafike-2026" className={linkClass}>«Сверхурочные при сменном графике в 2026 году»</Link>.</p>
 
             <h2 className={h2Class}>Недоработка: кто виноват</h2>
             <ul className={ulClass}>
@@ -799,30 +854,29 @@ export default function BlogArticlePage() {
             <h3 className="text-2xl font-bold text-slate-900 mb-4">Читайте также</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {meta.related.map(relSlug => {
-                // Если это паттерн (статическая страница)
-                if (relSlug.startsWith("grafik-")) {
-                  const patternTitles: Record<string, string> = {
-                    "grafik-2-2": "График смен 2/2: календарь на 2026 год",
-                    "grafik-nochnye-2-2": "Только ночные смены 2/2",
-                    "grafik-den-noch-otsypnoy-vyhodnoy": "График день-ночь-отсыпной-выходной",
-                    "grafik-3-3": "График смен 3/3"
-                  };
-                  const title = patternTitles[relSlug] || "График смен";
+                // Сначала ищем статью (grafik-smennosti-po-tk-rf и т.п. — это статьи, а не паттерны)
+                const articleInfo = blogArticles.find(a => a.slug === relSlug);
+                if (articleInfo) {
                   return (
-                    <a key={relSlug} href={`/${relSlug}/`} className="block p-4 border border-slate-200 rounded-xl hover:border-brand-300 hover:shadow-md transition-all bg-white">
-                      <h4 className="font-semibold text-slate-800 mb-1">{title}</h4>
-                      <p className="text-xs text-slate-500">Посмотреть календарь и расчёт часов</p>
-                    </a>
+                    <Link key={relSlug} to={`/blog/${relSlug}`} className="block p-4 border border-slate-200 rounded-xl hover:border-brand-300 hover:shadow-md transition-all bg-white">
+                      <h4 className="font-semibold text-slate-800 mb-1">{articleInfo.title}</h4>
+                      <p className="text-xs text-slate-500">{articleInfo.description}</p>
+                    </Link>
                   );
                 }
-                // Если это статья
-                const articleInfo = blogArticles.find(a => a.slug === relSlug);
-                if (!articleInfo) return null;
+                // Это паттерн (статическая страница)
+                const patternTitles: Record<string, string> = {
+                  "grafik-2-2": "График смен 2/2: календарь на 2026 год",
+                  "grafik-nochnye-2-2": "Только ночные смены 2/2",
+                  "grafik-den-noch-otsypnoy-vyhodnoy": "График день-ночь-отсыпной-выходной",
+                  "grafik-3-3": "График смен 3/3"
+                };
+                if (!patternTitles[relSlug]) return null;
                 return (
-                  <Link key={relSlug} to={`/blog/${relSlug}`} className="block p-4 border border-slate-200 rounded-xl hover:border-brand-300 hover:shadow-md transition-all bg-white">
-                    <h4 className="font-semibold text-slate-800 mb-1">{articleInfo.title}</h4>
-                    <p className="text-xs text-slate-500">{articleInfo.description}</p>
-                  </Link>
+                  <a key={relSlug} href={`/${relSlug}/`} className="block p-4 border border-slate-200 rounded-xl hover:border-brand-300 hover:shadow-md transition-all bg-white">
+                    <h4 className="font-semibold text-slate-800 mb-1">{patternTitles[relSlug]}</h4>
+                    <p className="text-xs text-slate-500">Посмотреть календарь и расчёт часов</p>
+                  </a>
                 );
               })}
             </div>

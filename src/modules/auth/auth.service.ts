@@ -453,29 +453,10 @@ export const authService = {
     const __optExportMode = input.exportMode ?? (input.guestData as any)?.exportMode ?? (__multiEmps ? "all" : undefined);
     const __optSelectedEmpId = input.selectedEmpId ?? (input.guestData as any)?.selectedEmpId;
 
-    let attachmentBuffer = null;
-    let attachmentName = "";
-    if (input.guestData && input.guestData.employees && input.guestData.employees.length > 0) {
-      try {
-        const calcResult = await this.buildCalcExcel(input.guestData, {
-          mode: __optMode,
-          year: __optYear,
-          exportMode: __optExportMode,
-          selectedEmpId: __optSelectedEmpId
-        });
-        attachmentBuffer = calcResult.buffer;
-        
-        if (calcResult.filename) {
-          attachmentName = calcResult.filename;
-        }
-      } catch (e) {
-        console.error("Ошибка генерации файла для почты:", e);
-      }
-    }
-
-    // Отправляем письмо
+    // Генерацию Excel/ZIP для почты убрали — это сильно ускоряет регистрацию.
+    // Отправляем письмо без вложений.
     try {
-      await mailerService.sendWelcomeEmail(input.email, result.user.name, tempPassword, attachmentBuffer, attachmentName);
+      await mailerService.sendWelcomeEmail(input.email, result.user.name, tempPassword, null);
     } catch (e) {
       console.error("Ошибка отправки письма:", e);
     }

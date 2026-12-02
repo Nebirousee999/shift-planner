@@ -32,9 +32,34 @@ const fmtMoney = (n: number) => new Intl.NumberFormat("ru-RU").format(n) + " ₽
 
 // Фиксированные ширины для правых sticky-столбцов
 const LEFT_COL_W = 160;
-const COL_HOURS_W = 70;
-const COL_GROSS_W = 120;
-const COL_NET_W = 120;
+const COL_HOURS_W = 56;
+const COL_GROSS_W = 96;
+const COL_NET_W = 84;
+
+// ─── НАСТРОЙКИ ЦВЕТОВ ТАБЕЛЯ (можно менять здесь) ───
+const TS_COLORS = {
+  weekendDarkenFactor: 0.95, // Коэффициент затемнения выходных (0.92 = на 8% темнее)
+  colBgPlan: "#e7ebf0",      // Легкий фон колонки для плана (голубой)
+  colBgFact: "#b1ecc4",      // Легкий фон колонки для факта (зеленый)
+  numBgPlan: "#dbeafe",      // Фон квадратика с цифрой плана
+  numBgFact: "#90daaa",      // Фон квадратика с цифрой факта
+  numTextPlan: "#1e40af",    // Текст цифры плана
+  numTextFact: "#166534",
+  lightBgBorder: "#aebdcf", // Цвет линий между ячейками с легким фоном    // Текст цифры факта
+};
+
+// Функция для затемнения HEX-цвета (умножение RGB на коэффициент)
+function darkenColor(hex: string, factor: number) {
+  if (!hex || !hex.startsWith("#")) return hex;
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const nr = Math.round(r * factor);
+  const ng = Math.round(g * factor);
+  const nb = Math.round(b * factor);
+  return `#${nr.toString(16).padStart(2, "0")}${ng.toString(16).padStart(2, "0")}${nb.toString(16).padStart(2, "0")}`;
+}
+
 
 export default function TimesheetPage() {
   const navigate = useNavigate();
@@ -46,6 +71,7 @@ export default function TimesheetPage() {
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
+  const isPastMonth = year < today.getFullYear() || (year === today.getFullYear() && month < today.getMonth());
   const [data, setData] = useState<TimesheetResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -345,7 +371,7 @@ export default function TimesheetPage() {
                   <X className="w-4 h-4" />
                 </button>
                 <h3 className="font-semibold text-slate-900 mb-1">Сохранить данные</h3>
-                <p className="text-xs text-slate-500 mb-3">Введите почту, чтобы сохранить табель и экспортировать его.</p>
+                <p className="text-xs text-slate-500 mb-3">Укажите почту, чтобы сохранить табель и скачать Excel.</p>
 
                 {emailMode === "login" && (
                   <div className="mb-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
@@ -376,18 +402,21 @@ export default function TimesheetPage() {
                 )}
 
                 {emailMode === "input" && (
-                  <div className="flex gap-2">
-                    <input
-                      type="email"
-                      value={guestEmail}
-                      onChange={(e) => { setGuestEmail(e.target.value); setEmailError(false); }}
-                      placeholder="your@email.ru"
-                      className={`!py-1.5 !px-3 !text-sm !w-full ${emailError ? "!border-red-500" : ""}`}
-                    />
-                    <button onClick={handleAttachEmail} disabled={authBusy} className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-medium hover:bg-brand-700 disabled:opacity-50 flex items-center justify-center gap-1">
-                      {authBusy && <Loader2 className="w-3 h-3 animate-spin" />}
-                      {authBusy ? "..." : "Сохранить"}
-                    </button>
+                  <div>
+                    <div className="flex gap-2">
+                      <input
+                        type="email"
+                        value={guestEmail}
+                        onChange={(e) => { setGuestEmail(e.target.value); setEmailError(false); }}
+                        placeholder="Ваша почта"
+                        className={`!py-1.5 !px-3 !text-sm !w-full ${emailError ? "!border-red-500" : ""}`}
+                      />
+                      <button onClick={handleAttachEmail} disabled={authBusy} className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-medium hover:bg-brand-700 disabled:opacity-50 flex items-center justify-center gap-1">
+                        {authBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                        {authBusy ? "..." : "Сохранить"}
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-slate-500 mt-2 leading-tight">Создадим аккаунт и пришлём пароль на почту</p>
                   </div>
                 )}
               </div>
@@ -426,13 +455,56 @@ export default function TimesheetPage() {
               placeholder="Поиск по имени..." className="!w-56 !text-sm" />
           </div>
           {data && (
+            <>
             <div className="flex gap-4 text-sm">
               <div><span className="text-slate-500">Явок:</span> <b className="text-slate-900">{data.totals?.attendance || 0}</b></div>
-              <div><span className="text-slate-500">Часов:</span> <b className="text-slate-900">{data.totals?.hours || 0}</b></div>
-              <div><span className="text-slate-500">Начислено:</span> <b className="text-slate-900">{fmtMoney(data.totals?.gross || 0)}</b></div>
-              <div><span className="text-slate-500">НДФЛ {data.taxRate}%:</span> <b className="text-rose-600">{fmtMoney(data.totals?.tax || 0)}</b></div>
-              <div><span className="text-slate-500">К выплате:</span> <b className="text-emerald-600">{fmtMoney(data.totals?.net || 0)}</b></div>
+              <div>
+                <span className="text-slate-500">Часов:</span>{" "}
+                <b className="text-slate-900">
+                  {isPastMonth
+                    ? (data.totals?.hoursFact || 0) + (data.totals?.hoursPlan || 0)
+                    : data.totals?.hoursFact || 0}
+                </b>{" "}
+                {!isPastMonth && (
+                  <span className="text-sky-600 text-xs">· план {data.totals?.hoursPlan || 0}</span>
+                )}
+              </div>
+              <div>
+                <span className="text-slate-500">Начислено:</span>{" "}
+                <b className="text-slate-900">
+                  {fmtMoney(
+                    isPastMonth
+                      ? (data.totals?.grossFact || 0) + (data.totals?.grossPlan || 0)
+                      : data.totals?.grossFact || 0
+                  )}
+                </b>{" "}
+                {!isPastMonth && (
+                  <span className="text-sky-600 text-xs">· план {fmtMoney(data.totals?.grossPlan || 0)}</span>
+                )}
+              </div>
+              <div>
+                <span className="text-slate-500">НДФЛ {data.taxRate}%:</span>{" "}
+                <b className="text-rose-600">
+                  {fmtMoney(
+                    isPastMonth
+                      ? Math.round(((data.totals?.grossFact || 0) + (data.totals?.grossPlan || 0)) * ((data.taxRate || 13) / 100))
+                      : data.totals?.tax || 0
+                  )}
+                </b>
+              </div>
+              <div>
+                <span className="text-slate-500">К выплате:</span>{" "}
+                <b className="text-emerald-600">
+                  {fmtMoney(
+                    isPastMonth
+                      ? ((data.totals?.grossFact || 0) + (data.totals?.grossPlan || 0)) - Math.round(((data.totals?.grossFact || 0) + (data.totals?.grossPlan || 0)) * ((data.taxRate || 13) / 100))
+                      : data.totals?.netFact || 0
+                  )}
+                </b>
+              </div>
             </div>
+            <div className="w-full text-right text-[10px] text-slate-400 mt-1">План — по опубликованному расписанию до конца месяца. Факт обновляется по отметкам явки.</div>
+            </>
           )}
         </div>
 
@@ -479,7 +551,7 @@ export default function TimesheetPage() {
 
                     {/* Правые sticky столбцы */}
                     <th
-                      className="sticky bg-slate-100 border-l-2 border-b border-slate-300 px-1 py-2 text-center font-bold text-slate-900 text-xs"
+                      className="sticky bg-slate-100 border-l-2 border-b border-slate-300 px-1 py-2 text-center font-bold text-slate-900 text-xs whitespace-nowrap"
                       style={{
                         right: COL_GROSS_W + COL_NET_W,
                         width: COL_HOURS_W,
@@ -490,7 +562,7 @@ export default function TimesheetPage() {
                       Часы
                     </th>
                     <th
-                      className="sticky bg-slate-100 border-b border-slate-300 px-1 py-2 text-center font-bold text-slate-900 text-xs"
+                      className="sticky bg-slate-100 border-b border-slate-300 px-1 py-2 text-center font-bold text-slate-900 text-xs whitespace-nowrap"
                       style={{
                         right: COL_NET_W,
                         width: COL_GROSS_W,
@@ -501,7 +573,7 @@ export default function TimesheetPage() {
                       Начислено
                     </th>
                     <th
-                      className="sticky bg-slate-100 border-b border-slate-300 px-1 py-2 text-center font-bold text-slate-900 text-xs"
+                      className="sticky bg-slate-100 border-b border-slate-300 px-1 py-2 text-center font-bold text-slate-900 text-xs whitespace-nowrap"
                       style={{
                         right: 0,
                         width: COL_NET_W,
@@ -534,18 +606,41 @@ export default function TimesheetPage() {
                       {u.days.map((day) => {
                         const s = day.cell.status;
                         const meta = s ? STATUS_META[s] : null;
+                        const isWeekendStatus = s === "V" || s === "VV";
+                        const isFact = isPastMonth || !day.isFuture; // Факт только для прошедших дней
+                        let bg = isFact 
+                          ? TS_COLORS.colBgFact 
+                          : (day.cell.plannedHours || isWeekendStatus ? TS_COLORS.colBgPlan : "transparent");
+                        if (day.isWeekend) bg = darkenColor(bg, TS_COLORS.weekendDarkenFactor);
+                        
                         return (
                           <td key={day.date}
-                            className={`border-r border-b border-slate-200 p-0.5 text-center ${
-                              day.isWeekend && !meta ? "bg-slate-50" : "bg-white"
-                            }`}>
+                          className={`border-r border-b p-0.5 text-center`}
+                          style={{ 
+                            backgroundColor: bg,
+                            borderColor: bg !== "transparent" ? TS_COLORS.lightBgBorder : "#e2e8f0"
+                          }}>
                             {meta ? (
                               <div
-                                className={`inline-flex items-center justify-center w-8 h-8 rounded ${meta.bg} ${meta.text} text-[11px] font-bold`}
+                                className={`inline-flex items-center justify-center w-8 h-8 rounded text-[11px] font-bold`}
+                                style={{
+                                  backgroundColor: isWeekendStatus ? "transparent" : (isFact ? TS_COLORS.numBgFact : TS_COLORS.numBgPlan),
+                                  color: isWeekendStatus ? "#64748b" : (isFact ? TS_COLORS.numTextFact : TS_COLORS.numTextPlan),
+                                }}
                                 title={`${meta.title}${day.cell.hours ? ` · ${day.cell.hours} ч` : ""}${day.cell.templateName ? ` · ${day.cell.templateName}` : ""}`}>
-                                {s === "YA" && day.cell.hours !== undefined ? day.cell.hours : meta.label}
+                                {day.cell.hours !== undefined && day.cell.hours > 0 ? day.cell.hours : meta.label}
                               </div>
-                            ) : day.cell.templateName ? (
+                            ) : day.isFuture && day.cell.plannedHours !== undefined && day.cell.plannedHours > 0 ? (
+                          <div
+                            className={`inline-flex items-center justify-center w-8 h-8 rounded text-[11px] font-semibold`}
+                            style={{
+                              backgroundColor: isFact ? TS_COLORS.numBgFact : TS_COLORS.numBgPlan,
+                              color: isFact ? TS_COLORS.numTextFact : TS_COLORS.numTextPlan,
+                            }}
+                            title={`${isFact ? "Факт" : "План"}: ${day.cell.plannedHours} ч · ${day.cell.templateName ?? ""}`}>
+                            {day.cell.plannedHours}
+                          </div>
+                        ) : day.cell.templateName ? (
                               <div className="text-[9px] text-slate-400 truncate max-w-[36px]" title={day.cell.templateName}>
                                 {day.cell.templateName.slice(0, 4)}
                               </div>
@@ -558,7 +653,7 @@ export default function TimesheetPage() {
 
                       {/* Правые sticky столбцы — bg-white (непрозрачные) */}
                       <td
-                        className="sticky bg-white border-l-2 border-b border-slate-200 px-1 py-1.5 text-center font-bold text-slate-900 text-xs"
+                        className="sticky bg-white border-l-2 border-b border-slate-200 px-1.5 py-1.5 text-center text-xs"
                         style={{
                           right: COL_GROSS_W + COL_NET_W,
                           width: COL_HOURS_W,
@@ -566,10 +661,15 @@ export default function TimesheetPage() {
                           maxWidth: COL_HOURS_W,
                         }}
                       >
-                        {u.totalHours}
+                        <div className="font-bold text-slate-900">
+                          {isPastMonth ? u.totalHoursFact + u.totalHoursPlan : u.totalHoursFact}
+                        </div>
+                        {!isPastMonth && u.totalHoursPlan > 0 && (
+                          <div className="text-[10px] text-sky-600 font-medium" title={`План: +${u.totalHoursPlan} ч`}>+{u.totalHoursPlan}</div>
+                        )}
                       </td>
                       <td
-                        className="sticky bg-white border-b border-slate-200 px-1 py-1.5 text-right font-semibold text-slate-700 text-xs whitespace-nowrap"
+                        className="sticky bg-white border-b border-slate-200 px-2 py-1.5 text-right text-xs whitespace-nowrap"
                         style={{
                           right: COL_NET_W,
                           width: COL_GROSS_W,
@@ -577,10 +677,15 @@ export default function TimesheetPage() {
                           maxWidth: COL_GROSS_W,
                         }}
                       >
-                        {fmtMoney(u.totalPayGross)}
+                        <div className="font-semibold text-slate-700">
+                          {fmtMoney(isPastMonth ? u.totalPayGrossFact + u.totalPayGrossPlan : u.totalPayGrossFact)}
+                        </div>
+                        {!isPastMonth && u.totalPayGrossPlan > 0 && (
+                          <div className="text-[10px] text-sky-600 font-medium" title="План (по расписанию)">+{fmtMoney(u.totalPayGrossPlan)}</div>
+                        )}
                       </td>
                       <td
-                        className="sticky bg-white border-b border-slate-200 px-1 py-1.5 text-right font-bold text-emerald-600 text-xs whitespace-nowrap"
+                        className="sticky bg-white border-b border-slate-200 px-2 py-1.5 text-right font-bold text-emerald-600 text-xs whitespace-nowrap"
                         style={{
                           right: 0,
                           width: COL_NET_W,
@@ -588,7 +693,11 @@ export default function TimesheetPage() {
                           maxWidth: COL_NET_W,
                         }}
                       >
-                        {fmtMoney(u.totalPayNet)}
+                        {fmtMoney(
+                          isPastMonth
+                            ? Math.round((u.totalPayGrossFact + u.totalPayGrossPlan) * (1 - (data.taxRate || 13) / 100))
+                            : u.totalPayNetFact
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -616,7 +725,12 @@ export default function TimesheetPage() {
                         maxWidth: COL_HOURS_W,
                       }}
                     >
-                      {data.totals?.hours || 0}
+                      <div className="font-bold">
+                        {isPastMonth ? (data.totals?.hoursFact || 0) + (data.totals?.hoursPlan || 0) : data.totals?.hoursFact || 0}
+                      </div>
+                      {!isPastMonth && data.totals?.hoursPlan > 0 && (
+                        <div className="text-[10px] text-sky-600 font-medium" title={`План: +${data.totals.hoursPlan} ч`}>+{data.totals.hoursPlan}</div>
+                      )}
                     </td>
                     <td
                       className="sticky bg-slate-100 border-slate-300 px-1 py-2 text-right text-slate-900 text-xs whitespace-nowrap"
@@ -627,7 +741,12 @@ export default function TimesheetPage() {
                         maxWidth: COL_GROSS_W,
                       }}
                     >
-                      {fmtMoney(data.totals?.gross || 0)}
+                      <div className="font-semibold">
+                        {fmtMoney(isPastMonth ? (data.totals?.grossFact || 0) + (data.totals?.grossPlan || 0) : data.totals?.grossFact || 0)}
+                      </div>
+                      {!isPastMonth && data.totals?.grossPlan > 0 && (
+                        <div className="text-[10px] text-sky-600 font-medium" title="План (по расписанию)">+{fmtMoney(data.totals.grossPlan)}</div>
+                      )}
                     </td>
                     <td
                       className="sticky bg-slate-100 border-slate-300 px-1 py-2 text-right text-emerald-700 text-xs whitespace-nowrap"
@@ -638,7 +757,11 @@ export default function TimesheetPage() {
                         maxWidth: COL_NET_W,
                       }}
                     >
-                      {fmtMoney(data.totals?.net || 0)}
+                      {fmtMoney(
+                        isPastMonth
+                          ? Math.round(((data.totals?.grossFact || 0) + (data.totals?.grossPlan || 0)) * (1 - (data.taxRate || 13) / 100))
+                          : data.totals?.netFact || 0
+                      )}
                     </td>
                   </tr>
                 </tbody>
@@ -650,6 +773,10 @@ export default function TimesheetPage() {
         {/* Легенда */}
         <div className="mt-4 flex items-center gap-3 text-xs text-slate-600 flex-wrap">
           <span className="font-semibold text-slate-700">Обозначения:</span>
+          <div className="flex items-center gap-1.5">
+            <div className="w-5 h-5 rounded bg-sky-50 text-sky-600 flex items-center justify-center text-[10px] font-bold">8</div>
+            План (по расписанию)
+          </div>
           {Object.entries(STATUS_META).map(([k, m]) => (
             <div key={k} className="flex items-center gap-1.5">
               <div className={`w-5 h-5 rounded ${m.bg} ${m.text} flex items-center justify-center text-[10px] font-bold`}>
@@ -665,6 +792,7 @@ export default function TimesheetPage() {
           <div className="text-sm">
             <div className="font-medium text-amber-900">Как определяется статус</div>
             <ul className="text-amber-800 mt-1 text-xs space-y-1 list-disc pl-4">
+              <li><b>План</b> — будущие дни показывают плановые часы из опубликованного расписания. По мере наступления дня они заменяются на факт (Я, НН, ПР и т.д.).</li>
               <li><b>Я (Явка)</b> — смена проведена. Вместо буквы «Я» в клетке отображается фактическое количество часов за день.</li>
               <li><b>В (Выходной)</b> — для почасовика в выходной/будний день без смены.</li>
               <li><b>ВВ (Выходной)</b> — для окладника в выходной (оплачивается окладом).</li>
