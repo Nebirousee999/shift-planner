@@ -287,7 +287,7 @@ export default function BlogArticlePage() {
 
             <h2 className={h2Class}>Посчитайте ночные в калькуляторе</h2>
             <p className={pClass}>
-              Подробнее о том, как строить смены, читайте в статье <Link to="/blog/nochnye-smeny-kak-organizovat" className={linkClass}>«Ночные смены: как организовать»</Link>. А посчитать часы можно в <Link to="/calc" className={linkClass}>калькуляторе графика смен</Link>, где можно задать процент доплаты за ночные (по умолчанию 20%) и система сама посчитает ночные часы по каждому сотруднику, а также выгрузит табель в Excel.
+              Подробнее о том, как строить смены, читайте в статье <Link to="/blog/nochnye-smeny-kak-organizovat" className={linkClass}>«Ночные смены: как организовать»</Link>. Также вам может пригодиться <a href="/nochnye-smeny/" className={linkClass}>график ночных смен</a> для наглядного планирования. А посчитать часы можно в <Link to="/calc" className={linkClass}>калькуляторе графика смен</Link>, где можно задать процент доплаты за ночные (по умолчанию 20%) и система сама посчитает ночные часы по каждому сотруднику, а также выгрузит табель в Excel.
             </p>
           </>
         );
@@ -330,7 +330,7 @@ export default function BlogArticlePage() {
 
             <h2 className={h2Class}>Сравнение: 2/2 vs 5/2</h2>
             <p className={pClass}>
-              При <Link to="/blog/skolko-smen-v-mesyace-pri-grafike-2-2" className={linkClass}>графике 2/2</Link> сотрудник часто работает по 12 часов. В месяце выходит 15 смен (180 часов). При ставке 300 ₽/час он заработает <b>54 000 ₽</b>. При стандартной пятидневке (5/2) в месяце около 22 дней по 8 часов (176 часов) — при той же ставке выйдет <b>52 800 ₽</b>.
+              При <Link to="/blog/skolko-smen-v-mesyace-pri-grafike-2-2" className={linkClass}>графике 2/2</Link> сотрудник часто работает по 12 часов. В месяце выходит 15 смен (180 часов). О том, <a href="/grafik-12-chasov/" className={linkClass}>сколько смен при 12-часовом графике</a>, читайте в нашей статье. При ставке 300 ₽/час он заработает <b>54 000 ₽</b>. При стандартной пятидневке (5/2) в месяце около 22 дней по 8 часов (176 часов) — при той же ставке выйдет <b>52 800 ₽</b>.
             </p>
 
             <h2 className={h2Class}>Не считайте руками</h2>
@@ -369,7 +369,7 @@ export default function BlogArticlePage() {
 
             <h2 className={h2Class}>Шаблон графика</h2>
             <p className={pClass}>
-              Скачать готовый шаблон в Excel и переделать под себя можно в разделе «Документы» внутри <Link to="/demo/dashboard" className={linkClass}>сервисе для планирования графика смен</Link>. Но помните: современные онлайн-планировщики делают то же самое в 10 раз быстрее и без риска ошибиться в формулах.
+              Скачать готовый шаблон в Excel и переделать под себя можно в разделе «Документы» внутри <Link to="/demo/dashboard" className={linkClass}>сервисе для планирования графика смен</Link>. А для долгосрочного планирования посмотрите <a href="/grafik-na-2027/" className={linkClass}>график смен на год</a>. Но помните: современные онлайн-планировщики делают то же самое в 10 раз быстрее и без риска ошибиться в формулах.
             </p>
           </>
         );
@@ -413,7 +413,7 @@ export default function BlogArticlePage() {
             <p className={pClass}>Работникам с вредными условиями труда 3.3 и 3.4 класса повышать лимит нельзя — для них жёсткое ограничение в 120 часов.</p>
 
             <h2 className={h2Class}>Шкала оплаты</h2>
-            <p className={pClass}>Оплата сверхурочных при суммированном учёте происходит по итогам учётного периода:</p>
+            <p className={pClass}>Оплата сверхурочных при суммированном учёте происходит по итогам учётного периода. Если вы хотите разобраться в <a href="/grafik-12-chasov/" className={linkClass}>переработках при 12-часовых сменах</a>, читайте подробный разбор.</p>
             <ul className={ulClass}>
               <li>До 120 часов (включительно): первые 2 часа за весь период — не менее полуторной ставки, последующие — двойной.</li>
               <li>С 121-го часа (если лимит 240): все часы оплачиваются в двойном размере.</li>
@@ -497,7 +497,7 @@ export default function BlogArticlePage() {
             </ul>
 
             <h2 className={h2Class}>График и суммированный учёт: как не превысить норму</h2>
-            <p className={pClass}>При суммированном учёте график сменности обязателен (ст. 103 ТК РФ). Нельзя планировать переработку заранее — она фиксируется только по факту окончания периода.</p>
+            <p className={pClass}>При суммированном учёте график сменности обязателен (ст. 103 ТК РФ). Нельзя планировать переработку заранее — она фиксируется только по факту окончания периода. Особенно это актуально для <a href="/grafik-12-chasov/" className={linkClass}>12-часовой график смен</a>.</p>
 
             <h2 className={h2Class}>Частые вопросы</h2>
             <div className="space-y-4 mb-8">
@@ -532,6 +532,7 @@ export default function BlogArticlePage() {
             <p className={pClass}>Надбавки не «поглощают» друг друга. Если сотрудник работает ночью в праздник, ему положены <Link to="/blog/oplata-nochnyh-chasov-v-2026" className={linkClass}>обе доплаты</Link>: и за ночные часы (не менее 20%), и за праздничные (двойная оплата).</p>
 
             <h2 className={h2Class}>Праздничный при суммированном учёте</h2>
+            <p className={pClass}>Не забывайте про <a href="/nochnye-smeny/" className={linkClass}>междусменный отдых при ночных сменах</a> — он обязателен по ТК.</p>
             <p className={pClass}>Если смена в пределах месячной нормы: вся смена в двойном. Если смена выходит за норму — двойная оплата только за часть смены, выпавшую на праздник. (Пример: смена 12 часов, из них 4 часа в праздник — 4 часа в двойном, 8 в обычном).</p>
 
             <h2 className={h2Class}>Можно ли привлечь без согласия</h2>
@@ -558,6 +559,7 @@ export default function BlogArticlePage() {
             <p className={pClass}>Сменная работа (ст. 103 ТК РФ) вводится, когда длительность производственного процесса превышает допустимую продолжительность ежедневной работы, либо для более эффективного использования оборудования.</p>
 
             <h2 className={h2Class}>Пять требований ТК РФ к графику</h2>
+            <p className={pClass}>Особое внимание стоит уделить тому, как организуются <a href="/nochnye-smeny/" className={linkClass}>ночные смены по ТК РФ</a>.</p>
             <ol className={olClass}>
               <li>Учёт мнения профсоюза (ст. 372 ТК РФ).</li>
               <li><Link to="/blog/kak-izmenit-grafik-raboty-sotrudnikov" className={linkClass}>Ознакомление работников под роспись</Link> не позднее чем за 1 месяц до введения (ч. 4 ст. 103).</li>
@@ -610,7 +612,7 @@ export default function BlogArticlePage() {
             </ul>
 
             <h2 className={h2Class}>Когда переходить в сервис</h2>
-            <p className={pClass}>Если у вас до 3 человек и неизменный цикл — Excel справится. Но если людей больше, лучше сразу освоить <Link to="/blog/kak-sostavit-grafik-smen-na-mesyac" className={linkClass}>составление графика на месяц</Link> в сервисе. Но как только появляются ночные смены, несколько точек или текучка — автоматизация окупается в первый же месяц, экономя вам нервы.</p>
+            <p className={pClass}>Если у вас до 3 человек и неизменный цикл — Excel справится. Но если людей больше, лучше сразу освоить <Link to="/blog/kak-sostavit-grafik-smen-na-mesyac" className={linkClass}>составление графика на месяц</Link> в сервисе. А для наглядности используйте <a href="/grafik-na-2027/" className={linkClass}>готовые календари смен на 2027 год</a>. Но как только появляются ночные смены, несколько точек или текучка — автоматизация окупается в первый же месяц, экономя вам нервы.</p>
             
             <div className="bg-brand-50 p-6 rounded-2xl text-center mb-8">
               <p className="text-brand-900 font-medium mb-3">Попробуйте автоматический планировщик</p>
@@ -637,7 +639,7 @@ export default function BlogArticlePage() {
             <p className={pClass}>Посмотреть живой пример такого графика для 4 человек можно в <Link to="/demo/dashboard" className={linkClass}>нашем демо-режиме</Link>.</p>
 
             <h2 className={h2Class}>5–6 сотрудников: ротация тройками</h2>
-            <p className={pClass}>Для непрерывного производства отлично подходит <a href="/grafik-4-4/" className={linkClass}>график 4/4</a> или <a href="/grafik-den-noch-otsypnoy-vyhodnoy/" className={linkClass}>день-ночь-отсыпной-выходной</a>. Пятый сотрудник часто нужен как «запасной» для подмены на время отпусков и больничных.</p>
+            <p className={pClass}>Для непрерывного производства отлично подходит <a href="/grafik-4-4/" className={linkClass}>график 4/4</a> или <a href="/grafik-den-noch-otsypnoy-vyhodnoy/" className={linkClass}>день-ночь-отсыпной-выходной</a>. Также рассмотрите <a href="/grafik-4-2/" className={linkClass}>вариант 4/2</a> или <a href="/grafik-3-2/" className={linkClass}>график 3/2</a>. Пятый сотрудник часто нужен как «запасной» для подмены на время отпусков и больничных.</p>
           </>
         );
 
@@ -718,6 +720,8 @@ export default function BlogArticlePage() {
             <h2 className={h2Class}>Разбор каждого цикла</h2>
             <ul className={ulClass}>
               <li><a href="/grafik-2-2/" className={linkClass}>2/2</a> — идеальный баланс для ритейла. 15 смен по 12 часов.</li>
+              <li><a href="/grafik-4-2/" className={linkClass}>график смен 4/2</a> — четыре через два, для гибкого планирования.</li>
+              <li><a href="/grafik-3-2/" className={linkClass}>график 3/2</a> — три через два, сокращенная неделя.</li>
               <li><a href="/grafik-3-3/" className={linkClass}>3/3</a> — дает больше времени на отдых, но требует больше людей.</li>
               <li><a href="/grafik-sutki-cherez-troe/" className={linkClass}>Сутки через трое (1/3)</a> — тяжелый, но позволяет высыпаться.</li>
               <li><a href="/grafik-5-2/" className={linkClass}>5/2</a> — классическая пятидневка, но график не сдвигается.</li>
@@ -726,6 +730,7 @@ export default function BlogArticlePage() {
 
             <h2 className={h2Class}>Как выбрать под свой бизнес</h2>
             <p className={pClass}>Если у вас кофейня — берите 2/2. Если клиника — сутки через трое. Если небольшой магазин с 10 до 20 — 5/2 или 6/1.</p>
+            <p className={pClass}>Посмотрите <a href="/grafik-na-2027/" className={linkClass}>календари графиков на 2027 год</a>, чтобы увидеть, как циклы выглядят в календаре.</p>
 
             <div className="bg-brand-50 p-6 rounded-2xl text-center mb-8">
               <p className="text-brand-900 font-medium mb-3">Сравните циклы на своих цифрах</p>
@@ -762,7 +767,7 @@ export default function BlogArticlePage() {
             <p className="text-xs text-slate-400 mb-6">* Нормы часов взяты из производственного календаря РФ. В зависимости от переносов цифры могут незначительно отличаться.</p>
 
             <h2 className={h2Class}>Почему количество смен не совпадает с нормой</h2>
-            <p className={pClass}>Цикл 2/2 «режет» календарь независимо от праздников. В январе много выходных, поэтому норма низкая, а смены идут по циклу — отсюда двойная переработка.</p>
+            <p className={pClass}>Цикл 2/2 «режет» календарь независимо от праздников. В январе много выходных, поэтому норма низкая, а смены идут по циклу — отсюда двойная переработка. О том, <a href="/grafik-12-chasov/" className={linkClass}>сколько смен при 12-часовке</a> в разных циклах, мы разобрали в отдельном материале.</p>
 
             <h2 className={h2Class}>Что делать с переработкой</h2>
             <p className={pClass}>При суммированном учёте (ст. 104 ТК РФ) переработка в январе компенсируется недоработкой в другом месяце. Оплачивается только годовой излишек.</p>
@@ -801,7 +806,7 @@ export default function BlogArticlePage() {
             </ul>
 
             <h2 className={h2Class}>Доплата за ночь: коротко</h2>
-            <p className={pClass}>Каждый час работы с 22:00 до 06:00 оплачивается минимум на 20% выше обычной ставки. Как именно считать доплату и примеры мы разобрали в статье <Link to="/blog/oplata-nochnyh-chasov-v-2026" className={linkClass}>«Оплата ночных часов в 2026 году»</Link>.</p>
+            <p className={pClass}>Каждый час работы с 22:00 до 06:00 оплачивается минимум на 20% выше обычной ставки. Как именно считать доплату и примеры мы разобрали в статье <Link to="/blog/oplata-nochnyh-chasov-v-2026" className={linkClass}>«Оплата ночных часов в 2026 году»</Link>. А о том, <a href="/nochnye-smeny/" className={linkClass}>как считается оплата ночных смен</a> в целом, читайте в нашем руководстве.</p>
 
             <div className="bg-brand-50 p-6 rounded-2xl text-center mb-8">
               <p className="text-brand-900 font-medium mb-3">Составить ночной график с автоподсчётом доплат</p>

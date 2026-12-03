@@ -450,6 +450,41 @@ export default function LandingPage() {
               >
                 График 5/5
               </a>
+
+              <a 
+                href="/grafik-4-2/" 
+                className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
+              >
+                График 4/2
+              </a>
+
+              <a 
+                href="/grafik-3-2/" 
+                className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
+              >
+                График 3/2
+              </a>
+
+              <a 
+                href="/grafik-12-chasov/" 
+                className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
+              >
+                Смены по 12 часов
+              </a>
+
+              <a 
+                href="/nochnye-smeny/" 
+                className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
+              >
+                Ночные смены
+              </a>
+
+              <a 
+                href="/grafik-na-2027/" 
+                className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
+              >
+                Графики на 2027 год
+              </a>
             
           </div>
         </div>
