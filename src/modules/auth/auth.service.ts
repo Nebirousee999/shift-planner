@@ -84,7 +84,7 @@ export const authService = {
     return { id: user.id, email: user.email, orgId: org.id, role: user.role };
   },
 
-  async quickRegister(input: { email: string; name: string; guestData: any; mode?: string; year?: number; exportMode?: string; selectedEmpId?: string }) {
+  async quickRegister(input: { email: string; name: string; guestData: any; mode?: string; year?: number; exportMode?: string; selectedEmpId?: string; source?: string }) {
     // ЗАЩИТА ОТ БОТОВ: Проверяем реальность почты
     const isReal = await isValidRealEmail(input.email);
     if (!isReal) throw new Error("INVALID_EMAIL");
@@ -453,10 +453,27 @@ export const authService = {
     const __optExportMode = input.exportMode ?? (input.guestData as any)?.exportMode ?? (__multiEmps ? "all" : undefined);
     const __optSelectedEmpId = input.selectedEmpId ?? (input.guestData as any)?.selectedEmpId;
 
-    // Генерацию Excel/ZIP для почты убрали — это сильно ускоряет регистрацию.
-    // Отправляем письмо без вложений.
+        // Архив с графиком прикладываем ТОЛЬКО к регистрации с калькулятора
+    // (source: "calc" от CalculatorPage). Демо-режим письмо с вложением не получает.
+    let excelBuffer: Buffer | null = null;
+    let excelName: string | undefined;
+    if (input.source === "calc") {
+      try {
+        const calc = await this.buildCalcExcel(input.guestData, {
+          mode: __optMode,
+          year: __optYear,
+          exportMode: __optExportMode,
+          selectedEmpId: __optSelectedEmpId,
+        });
+        excelBuffer = calc.buffer;
+        excelName = calc.filename;
+      } catch (genErr: any) {
+        console.warn("Не удалось сгенерировать Excel для письма (регистрация продолжается):", genErr?.message ?? genErr);
+      }
+    }
+
     try {
-      await mailerService.sendWelcomeEmail(input.email, result.user.name, tempPassword, null);
+      await mailerService.sendWelcomeEmail(input.email, result.user.name, tempPassword, excelBuffer, excelName);
     } catch (e) {
       console.error("Ошибка отправки письма:", e);
     }
@@ -654,7 +671,7 @@ export const authService = {
       const areaNames = ['Кухня', 'Столовая'];
       const areasCreated = [];
       for (const name of areaNames) {
-        const [area] = await tx.insert(areas).values({ orgId: org.id, locationId: defaultLocId, name }).returning();
+        const [area] = await tx.insert(areas).values({ orgId: org.id, locationId: loc.id }).returning();
         areasCreated.push(area);
       }
 
@@ -700,7 +717,7 @@ export const authService = {
       const monday = typeof mondayRaw === "string" ? mondayRaw : mondayRaw.toISOString().slice(0, 10);
 
       const [week] = await tx.insert(scheduleWeeks).values({
-        orgId: org.id, locationId: defaultLocId, weekStartDate: monday, status: 'PUBLISHED', publishedAt: new Date(),
+        orgId: org.id, locationId: loc.id, weekStartDate: monday, status: 'PUBLISHED', publishedAt: new Date(),
       }).returning();
 
       const addDays = (dateStr, n) => {

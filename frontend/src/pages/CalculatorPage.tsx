@@ -155,6 +155,8 @@ export default function CalculatorPage() {
   const [selectedYearEmpId, setSelectedYearEmpId] = useState<string>("all");
 
   const isLoggedIn = !!useAuth((s) => s.token);
+  const isGuestFlag = localStorage.getItem("isGuest") === "true";
+  const isRealUser = isLoggedIn && !isGuestFlag;
 
   const addEmployee = () => {
       if (employees.length >= 6) {
@@ -424,9 +426,10 @@ export default function CalculatorPage() {
       const currentExportMode = isYear ? (selectedYearEmpId === "all" ? "all" : "single") : (guestData.employees.length > 1 ? "all" : "single");
       const currentSelectedEmpId = isYear ? (selectedYearEmpId === "all" ? employees[0].id : selectedYearEmpId) : guestData.employees[0].id;
 
-      const { data } = await api.post("/auth/quick-register", { 
-        email: targetEmail, 
-        name, 
+      const { data } = await api.post("/auth/quick-register", {
+        email: targetEmail,
+        name,
+        source: "calc",
         guestData,
         mode: viewMode,
         year: currentMonth.getFullYear(),
@@ -557,7 +560,7 @@ export default function CalculatorPage() {
           <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 flex items-start gap-3">
             <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
             <div className="text-sm text-emerald-900">
-              <b>Вы авторизованы.</b> Это демо-калькулятор.{" "}
+              <b>{isGuestFlag ? "Вы в гостевом режиме." : "Вы авторизованы."}</b> Это демо-калькулятор.{" "}
               <button onClick={() => navigate("/weeks")} className="underline font-medium hover:text-emerald-700">
                 Перейти к реальному графику
               </button>.
@@ -584,8 +587,9 @@ export default function CalculatorPage() {
           <div className="flex-1">
             {!isSaving ? (
               <p className="text-sm font-semibold text-rose-600 max-w-3xl flex items-start gap-2">
-                <AlertCircle className="w-5 h-5 shrink-0" />
-                Все настройки смен хранятся у вас в браузере временно, чтобы их не потерять сохраните их на сайт.
+                <AlertCircle className="w-5 h-5 shrink-0" />{isRealUser
+                ? <>Это демо-калькулятор: настройки не сохраняются в аккаунте. Для постоянного графика откройте <button onClick={() => navigate("/weeks")} className="underline font-medium">свой график</button>.</>
+                : <>Все настройки смен хранятся у вас в браузере временно, чтобы их не потерять сохраните их на сайт.</>}
               </p>
             ) : (
               <p className="text-sm text-slate-700 max-w-3xl animate-fade-in font-medium">
@@ -604,12 +608,22 @@ export default function CalculatorPage() {
               >
                 {isDownloading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />} Скачать Excel
               </button>
+              {!isRealUser && (
               <button
                 onClick={() => { setIsSaving(true); trackEvent("calc_save_click"); }}
                 className="inline-flex items-center gap-2 bg-slate-100 text-slate-800 px-6 py-3 rounded-xl font-bold hover:bg-slate-200 shadow-sm transition-all w-full xl:w-auto justify-center"
               >
                 <Mail className="w-5 h-5" /> Сохранить на сайт
               </button>
+              )}
+              {isRealUser && (
+              <button
+                onClick={() => navigate("/weeks")}
+                className="inline-flex items-center gap-2 bg-slate-100 text-slate-800 px-6 py-3 rounded-xl font-bold hover:bg-slate-200 shadow-sm transition-all w-full xl:w-auto justify-center"
+              >
+                <User className="w-5 h-5" /> Открыть мой график
+              </button>
+              )}
 </div>
             ) : (
               <form onSubmit={onSubmit} className="flex flex-col sm:flex-row gap-2 w-full xl:w-auto animate-fade-in">
@@ -1321,7 +1335,7 @@ export default function CalculatorPage() {
             </ul>
 
             <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap gap-4">
-              <a href="/calc" className="inline-flex items-center text-brand-600 hover:text-brand-700 font-medium text-sm transition-colors">
+              <a href="/grafik-2-2/" className="inline-flex items-center text-brand-600 hover:text-brand-700 font-medium text-sm transition-colors">
                 График 2/2 на {seoYear} год →
               </a>
             </div>
@@ -1397,8 +1411,8 @@ export default function CalculatorPage() {
               </a>
             
               <a 
-                href="/grafik-den-noch-otspynoy-vyhodnoy/" 
-                onClick={(e) => { e.preventDefault(); window.location.href = "/grafik-den-noch-otspynoy-vyhodnoy/"; }}
+                href="/grafik-den-noch-otsypnoy-vyhodnoy/" 
+                onClick={(e) => { e.preventDefault(); window.location.href = "/grafik-den-noch-otsypnoy-vyhodnoy/"; }}
                 className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
               >
                 День-ночь-отспной-выходной

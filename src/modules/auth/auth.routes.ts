@@ -55,10 +55,10 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post("/quick-register", async (req, reply) => {
         try {
-            const { email, name, guestData, mode, year, exportMode, selectedEmpId } = req.body;
+            const { email, name, guestData, mode, year, exportMode, selectedEmpId, source } = req.body;
             if (!email) return reply.code(400).send({ error: "Email обязателен" });
 
-            const user = await authService.quickRegister({ email, name, guestData, mode, year, exportMode, selectedEmpId });
+            const user = await authService.quickRegister({ email, name, guestData, mode, year, exportMode, selectedEmpId, source });
             const token = app.jwt.sign({ sub: user.id, orgId: user.orgId, role: user.role });
             
             return { user, token, firstWeekId: (user as any).firstWeekId };
