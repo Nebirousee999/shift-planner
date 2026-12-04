@@ -128,7 +128,7 @@ for (const route of routes) {
   console.log(`[prerender] Rendering ${route}...`);
 
   try {
-    await page.goto(url, { waitUntil: "networkidle0", timeout: 45000 });
+    await page.goto(url, { waitUntil: "networkidle2", timeout: 90000 });
     // Дополнительный таймаут, чтобы React useEffect выставил мета-теги
     await new Promise((r) => setTimeout(r, 800));
 
@@ -177,8 +177,24 @@ for (const route of routes) {
     await writeFile(join(targetDir, "index.html"), html, "utf8");
     console.log(`[prerender]   ✓ saved: ${route}/index.html`);
   } catch (e) {
-    console.error(`[prerender]   ✗ error on ${route}:`, e.message);
-    errors++;
+    console.warn(`[prerender]   ↺ retry ${route} (${e.message})`);
+    try {
+      await page.goto(url, { waitUntil: "networkidle2", timeout: 120000 });
+      await new Promise((r) => setTimeout(r, 800));
+
+      let html = await page.content();
+      html = html.replace(/http:\/\/127\.0\.0\.1:\d+/g, "");
+      html = html.replace(/<script[^>]*src="https:\/\/mc\.yandex\.ru\/metrika\/tag_phono\.js"[^>]*><\/script>/g, "");
+      html = html.replace(/<div class="fixed bottom-4 left-4 right-4[^>]*>[\s\S]*?<\/div><\/div><\/div>/g, "");
+
+      const targetDir = route === "/" ? DIST : join(DIST, route);
+      await mkdir(targetDir, { recursive: true });
+      await writeFile(join(targetDir, "index.html"), html, "utf8");
+      console.log(`[prerender]   ✓ saved on retry: ${route}/index.html`);
+    } catch (e2) {
+      console.error(`[prerender]   ✗ error on ${route}:`, e2.message);
+      errors++;
+    }
   }
 }
 

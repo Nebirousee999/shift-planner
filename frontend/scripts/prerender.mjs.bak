@@ -5,7 +5,7 @@
 import fs from "fs";
 import puppeteer from "puppeteer";
 import { createServer } from "http";
-import { readFile, writeFile, mkdir, stat } from "fs/promises";
+import { readFile, writeFile, mkdir, stat, copyFile } from "fs/promises";
 import { join, extname, dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -77,6 +77,15 @@ await new Promise((resolve, reject) => {
 });
 const port = server.address().port;
 console.log(`[prerender] Static server: http://127.0.0.1:${port}`);
+
+// Сохраняем чистую SPA-заглушку ДО перезаписи index.html лендингом.
+// Она станет fallback'ом nginx для всех SPA-маршрутов (/demo/*, /app/* и т.д.)
+try {
+  await copyFile(join(DIST, "index.html"), join(DIST, "spa-shell.html"));
+  console.log("[prerender] SPA shell saved: dist/spa-shell.html");
+} catch (e) {
+  console.warn("[prerender] Не удалось сохранить spa-shell.html:", e.message);
+}
 
 // ─── 3. Puppeteer: рендерим каждый маршрут ───
 const getBrowserPath = () => {

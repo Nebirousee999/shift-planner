@@ -3,78 +3,70 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const FE = path.join(__dirname, 'frontend');
 
-function patch(file, replacements, label) {
-  const p = path.join(FE, file);
-  if (!fs.existsSync(p)) {
-    console.error(`❌ [${label}] Не найден файл: ${p}`);
-    return;
-  }
-  let content = fs.readFileSync(p, 'utf8');
-  let changed = 0;
-  for (const { from, to, description } of replacements) {
-    if (content.includes(to) && !content.includes(from)) {
-      console.log(`ℹ️  [${label}] Уже пропатчено: ${description}`);
-      continue;
-    }
-    if (!content.includes(from)) {
-      console.warn(`⚠️  [${label}] Фрагмент не найден: ${description}`);
-      continue;
-    }
-    content = content.split(from).join(to);
-    changed++;
-    console.log(`✅ [${label}] ${description}`);
-  }
-  if (changed > 0) {
-    fs.copyFileSync(p, p + '.bak');
-    fs.writeFileSync(p, content, 'utf8');
-    console.log(`💾 Обновлён: ${p}`);
-  } else {
-    console.log(`ℹ️  [${label}] Изменения не требуются.`);
-  }
+const filePath = path.join(__dirname, 'frontend', 'scripts', 'prerender.mjs');
+
+if (!fs.existsSync(filePath)) {
+  console.error(`❌ Не найден файл: ${filePath}`);
+  process.exit(1);
 }
 
-// 1. prerender.mjs: копируем чистую SPA-заглушку ДО того, как затрём index.html лендингом
-patch(path.join('scripts', 'prerender.mjs'), [
-  {
-    from: 'import { readFile, writeFile, mkdir, stat } from "fs/promises";',
-    to: 'import { readFile, writeFile, mkdir, stat, copyFile } from "fs/promises";',
-    description: 'Импорт copyFile',
-  },
-  {
-    from: 'console.log(`[prerender] Static server: http://127.0.0.1:${port}`);',
-    to: [
-      'console.log(`[prerender] Static server: http://127.0.0.1:${port}`);',
-      '',
-      '// Сохраняем чистую SPA-заглушку ДО перезаписи index.html лендингом.',
-      '// Она станет fallback\'ом nginx для всех SPA-маршрутов (/demo/*, /app/* и т.д.)',
-      'try {',
-      '  await copyFile(join(DIST, "index.html"), join(DIST, "spa-shell.html"));',
-      '  console.log("[prerender] SPA shell saved: dist/spa-shell.html");',
-      '} catch (e) {',
-      '  console.warn("[prerender] Не удалось сохранить spa-shell.html:", e.message);',
-      '}',
-    ].join('\n'),
-    description: 'Сохранение SPA-заглушки перед рендером',
-  },
-], 'prerender.mjs');
+let content = fs.readFileSync(filePath, 'utf8');
+let changed = 0;
 
-// 2. nginx.conf: fallback для SPA-маршрутов → /spa-shell.html вместо /index.html
-const nginxPath = path.join(FE, 'nginx.conf');
-if (!fs.existsSync(nginxPath)) {
-  console.error('❌ Не найден frontend/nginx.conf — пришлите его содержимое мне.');
+// 1. networkidle0 → networkidle2 и таймаут 45s → 90s
+const from1 = 'waitUntil: "networkidle0", timeout: 45000';
+const to1   = 'waitUntil: "networkidle2", timeout: 90000';
+
+if (content.includes(to1) && !content.includes(from1)) {
+  console.log('ℹ️  Уже пропатчено: networkidle2 + 90s');
+} else if (content.includes(from1)) {
+  content = content.split(from1).join(to1);
+  changed++;
+  console.log('✅ Навигация: networkidle2, таймаут 90 секунд');
 } else {
-  let c = fs.readFileSync(nginxPath, 'utf8');
-  const patched = c.replace(/try_files([^;]*)\s+\/index\.html\s*;/g, 'try_files$1 /spa-shell.html;');
-  if (patched !== c) {
-    fs.copyFileSync(nginxPath, nginxPath + '.bak');
-    fs.writeFileSync(nginxPath, patched, 'utf8');
-    console.log('✅ [nginx.conf] try_files fallback изменён на /spa-shell.html');
-    console.log('💾 Обновлён: ' + nginxPath);
-  } else {
-    console.warn('⚠️ [nginx.conf] try_files с /index.html не найден — пришлите содержимое файла:');
-    console.log('─────────── nginx.conf ───────────');
-    console.log(c);
-  }
+  console.warn('⚠️  Фрагмент навигации не найден — пришлите строку page.goto целиком');
+}
+
+// 2. Ретрай: если страница не отрендерилась, пробуем ещё раз перед тем, как сдаться
+const from2 = '  } catch (e) {\n    console.error(`[prerender]   ✗ error on ${route}:`, e.message);\n    errors++;\n  }';
+const to2 = [
+  '  } catch (e) {',
+  '    console.warn(`[prerender]   ↺ retry ${route} (${e.message})`);',
+  '    try {',
+  '      await page.goto(url, { waitUntil: "networkidle2", timeout: 120000 });',
+  '      await new Promise((r) => setTimeout(r, 800));',
+  '',
+  '      let html = await page.content();',
+  '      html = html.replace(/http:\\/\\/127\\.0\\.0\\.1:\\d+/g, "");',
+  '      html = html.replace(/<script[^>]*src="https:\\/\\/mc\\.yandex\\.ru\\/metrika\\/tag_phono\\.js"[^>]*><\\/script>/g, "");',
+  '      html = html.replace(/<div class="fixed bottom-4 left-4 right-4[^>]*>[\\s\\S]*?<\\/div><\\/div><\\/div>/g, "");',
+  '',
+  '      const targetDir = route === "/" ? DIST : join(DIST, route);',
+  '      await mkdir(targetDir, { recursive: true });',
+  '      await writeFile(join(targetDir, "index.html"), html, "utf8");',
+  '      console.log(`[prerender]   ✓ saved on retry: ${route}/index.html`);',
+  '    } catch (e2) {',
+  '      console.error(`[prerender]   ✗ error on ${route}:`, e2.message);',
+  '      errors++;',
+  '    }',
+  '  }',
+].join('\n');
+
+if (content.includes(to2)) {
+  console.log('ℹ️  Уже пропатчено: ретрай');
+} else if (content.includes(from2)) {
+  content = content.replace(from2, to2);
+  changed++;
+  console.log('✅ Добавлен ретрай для упавших страниц');
+} else {
+  console.warn('⚠️  Блок catch не найден — проверьте формат файла (отступы могли отличаться)');
+}
+
+if (changed > 0) {
+  fs.copyFileSync(filePath, filePath + '.bak');
+  fs.writeFileSync(filePath, content, 'utf8');
+  console.log(`💾 Обновлён: ${filePath}`);
+} else {
+  console.log('ℹ️  Изменения не требуются.');
 }
