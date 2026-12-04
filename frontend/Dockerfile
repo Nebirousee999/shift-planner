@@ -1,6 +1,16 @@
 # Этап сборки React
 FROM node:22-alpine AS builder
 
+# Chromium для prerender-скрипта (в alpine нет системного Chrome)
+RUN apk add --no-cache chromium
+
+# Обёртка: puppeteer в контейнере работает под root,
+# без --no-sandbox Chromium не стартует.
+RUN printf '#!/bin/sh\nexec /usr/bin/chromium-browser --no-sandbox --disable-setuid-sandbox --disable-dev-shm-usage "$@"\n' > /usr/bin/chrome \
+    && chmod +x /usr/bin/chrome
+
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chrome
+
 WORKDIR /app
 
 COPY package*.json ./
