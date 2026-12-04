@@ -103,7 +103,7 @@ const getBrowserPath = () => {
 const execPath = getBrowserPath();
 console.log("[prerender] Using browser:", execPath || "Puppeteer default");
 
-const browser = await puppeteer.launch({ ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}), { 
+const browser = await puppeteer.launch({ ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}), 
   headless: true,
   executablePath: execPath,
   args: ['--disable-extensions', '--no-sandbox', '--disable-setuid-sandbox']
