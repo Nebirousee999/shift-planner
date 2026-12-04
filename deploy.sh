@@ -34,12 +34,12 @@ step "3/7. Бэкап БД (pgdata)"
 if docker compose ps --status running api | grep -q api; then
   echo "Останавливаем api для безопасного бэкапа базы..."
   docker compose stop api
-  
+
   # Архивируем папку pgdata (исключая старые архивы, если они там лежат)
   tar -czf "pgdata_backup_$(date +%F_%H%M%S).tar.gz" pgdata \
     && echo -e "${GREEN}✓${NC} Архив pgdata сохранён" \
     || echo -e "${YELLOW}⚠ Архивация не удалась — продолжаем${NC}"
-    
+
   docker compose start api
 else
   echo -e "${YELLOW}⚠ api не запущен (первый деплой?) — бэкап пропущен${NC}"
@@ -61,14 +61,33 @@ docker compose up -d --remove-orphans
 echo -e "${GREEN}✓${NC} Контейнеры обновлены"
 
 step "7/7. Проверка"
-echo "Ждем 5 секунд, пока api запустится..."
-sleep 5
 docker compose ps
 
-# Проверка через curl
-curl -fsS https://shift-planner.ru/api/health >/dev/null \
-  && echo -e "\n${GREEN}✅ Healthcheck OK${NC}" \
-  || echo -e "\n${YELLOW}⚠ Сервер ответил с ошибкой, проверьте логи: docker compose logs -f api${NC}"
+# Ждём, пока api проснётся, и проверяем напрямую через проброшенный порт
+echo "Ожидаем запуска api (до 60 секунд)..."
+API_OK=""
+for i in $(seq 1 30); do
+  if curl -fsS http://127.0.0.1:3001/health >/dev/null 2>&1; then
+    API_OK="yes"
+    echo -e "${GREEN}✅ API поднялся (попытка $i)${NC}"
+    break
+  fi
+  sleep 2
+done
+
+if [ "$API_OK" = "yes" ]; then
+  echo -e "\n${GREEN}✅ Healthcheck OK${NC}"
+
+  # Дополнительная проверка внешней цепочки (прокси + nginx контейнера)
+  if curl -fsS https://shift-planner.ru/ >/dev/null 2>&1; then
+    echo -e "${GREEN}✅ Сайт отвечает снаружи${NC}"
+  else
+    echo -e "${YELLOW}⚠ Сайт не ответил снаружи — проверьте внешний прокси${NC}"
+  fi
+else
+  echo -e "\n${YELLOW}⚠ API не ответил за 60 секунд, проверьте логи: docker compose logs -f api${NC}"
+  exit 1
+fi
 
 docker image prune -f >/dev/null
 echo -e "\n${GREEN}✅ Деплой успешно завершён!${NC}"
