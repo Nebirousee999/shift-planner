@@ -11,6 +11,7 @@ type Props = {
   bullets: string[];
   demo: React.ReactNode;
   variant?: "light" | "tinted"; // <-- НОВОЕ
+  onStartGuest?: () => void; // <-- НОВОЕ: CTA ведёт через handleRegisterClick
 };
 
 export default function FeatureSection({
@@ -22,9 +23,21 @@ export default function FeatureSection({
   bullets,
   demo,
   variant = "light",
+  onStartGuest,
 }: Props) {
   const navigate = useNavigate();
   const isTinted = variant === "tinted";
+
+  // Приоритет у колбэка из LandingPage: он учитывает logged_out,
+  // миграцию гостя и трекает CTA_click с осмысленным source.
+  // Fallback — переход в демо (не на "/" и не на /login в обход демо).
+  const handleCta = () => {
+    if (onStartGuest) {
+      onStartGuest();
+    } else {
+      startGuestNavigate("feature", "/demo/dashboard", () => navigate("/login?mode=register"));
+    }
+  };
 
   return (
     <section
@@ -82,7 +95,7 @@ export default function FeatureSection({
         {/* CTA */}
         <div className="mt-8 flex justify-center">
           <button
-            onClick={() => startGuestNavigate("feature", "/", () => navigate("/login?mode=register"))}
+            onClick={handleCta}
             className={`inline-flex items-center gap-2 px-5 py-2.5 border font-semibold rounded-xl transition-colors shadow-sm ${
               isTinted
                 ? "bg-white border-slate-200 text-brand-600 hover:border-brand-300 hover:bg-brand-50"

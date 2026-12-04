@@ -164,6 +164,7 @@ export default function LandingPage() {
         <Reveal>
           <FeatureSection
             id="dashboard-demo"
+            onStartGuest={() => handleRegisterClick("feature_section_dashboard-demo")}
             variant="light"
             eyebrow="Дашборд руководителя"
             icon={LayoutDashboard}
@@ -183,6 +184,7 @@ export default function LandingPage() {
         <Reveal>
           <FeatureSection
             id="notifications-demo"
+            onStartGuest={() => handleRegisterClick("feature_section_notifications-demo")}
             variant="tinted"
             eyebrow="Уведомления"
             icon={Bell}
@@ -202,6 +204,7 @@ export default function LandingPage() {
         <Reveal>
           <FeatureSection
             id="weeks-demo"
+            onStartGuest={() => handleRegisterClick("feature_section_weeks-demo")}
             variant="light"
             eyebrow="Расписание смен"
             icon={Calendar}
@@ -221,6 +224,7 @@ export default function LandingPage() {
         <Reveal>
           <FeatureSection
             id="vacations-demo"
+            onStartGuest={() => handleRegisterClick("feature_section_vacations-demo")}
             variant="tinted"
             eyebrow="Отпуска и больничные"
             icon={Palmtree}
@@ -240,6 +244,7 @@ export default function LandingPage() {
         <Reveal>
           <FeatureSection
             id="analytics-demo"
+            onStartGuest={() => handleRegisterClick("feature_section_analytics-demo")}
             variant="light"
             eyebrow="Аналитика"
             icon={BarChart3}
@@ -259,6 +264,7 @@ export default function LandingPage() {
         <Reveal>
           <FeatureSection
             id="timesheet-demo"
+            onStartGuest={() => handleRegisterClick("feature_section_timesheet-demo")}
             variant="tinted"
             eyebrow="Табели и зарплата"
             icon={FileSpreadsheet}
@@ -278,6 +284,7 @@ export default function LandingPage() {
         <Reveal>
           <FeatureSection
             id="swaps-demo"
+            onStartGuest={() => handleRegisterClick("feature_section_swaps-demo")}
             variant="light"
             eyebrow="Обмены сменами"
             icon={ArrowRightLeft}
@@ -297,6 +304,7 @@ export default function LandingPage() {
         <Reveal>
           <FeatureSection
             id="documents-demo"
+            onStartGuest={() => handleRegisterClick("feature_section_documents-demo")}
             variant="tinted"
             eyebrow="Документы по ТК"
             icon={FileText}

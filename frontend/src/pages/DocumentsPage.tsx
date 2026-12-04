@@ -38,6 +38,7 @@ import NavBar from "../components/NavBar";
 import { useAuth } from "../store/auth";
 import { trackEvent, trackOnce } from "../lib/metrika";
 import DocxPreviewModal from "../components/DocxPreviewModal";
+import { generateDemoDocxBlob } from "../lib/demoDocx";
 
 function formatDateTime(iso: string): string {
   const d = new Date(iso);
@@ -185,8 +186,10 @@ export default function DocumentsPage() {
   const [resetting, setResetting] = useState(false);
   const [emailError, setEmailError] = useState(false);
   const [isRegistering, setIsRegistering] = useState(false);
+  const [demoPreviewData, setDemoPreviewData] = useState<{ title: string, content: React.ReactNode } | null>(null);
   const [pendingAction, setPendingAction] = useState<"generate" | "generateCustom" | "generateBatch" | null>(null);
   const isSubmittingRef = useRef(false); // Жесткая защита от двойных кликов
+  const isGuestUser = !localStorage.getItem("token") || localStorage.getItem("token") === "guest-mock" || localStorage.getItem("isGuest") === "true";
 
   useEffect(() => {
     fetchTemplates();
@@ -382,7 +385,10 @@ export default function DocumentsPage() {
   const runPending = async (paramsOverride?: Record<string, any>) => {
     if (pendingAction === "generate") await runGenerateCore(paramsOverride);
     else if (pendingAction === "generateCustom") await runCustomCore(paramsOverride);
-    else if (pendingAction === "generateBatch") await runBatchCore();
+    else if (pendingAction === "generateBatch") {
+      setUseBatch(true); // Включаем галочку только после успешной авторизации
+      await runBatchCore();
+    }
     setPendingAction(null);
   };
 
@@ -567,6 +573,21 @@ export default function DocumentsPage() {
   // ─── Свой шаблон ────────────────────────────────────
   const onDownloadSample = async () => {
     if (!selected) return;
+    
+    if (isGuestUser) {
+      const text = "Это пример шаблона документа. Отредактируйте его в Word и загрузите обратно.";
+      const blob = new Blob([text], { type: "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Образец - ${selected.title}.docx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      return;
+    }
+
     try {
       await customTemplatesApi.downloadSample(selected.id, selected.title);
     } catch (e: any) {
@@ -580,6 +601,15 @@ export default function DocumentsPage() {
 
     if (!file.name.toLowerCase().endsWith(".docx")) {
       alert("Загрузите файл в формате .docx");
+      e.target.value = "";
+      return;
+    }
+
+    if (isGuestUser) {
+      setCustomExists(true);
+      setCustomFileName(file.name);
+      setUseCustom(true);
+      alertDialog("Файл успешно загружен (в демо-режиме он сохраняется только в браузере).", { title: "Успешно", variant: "success" });
       e.target.value = "";
       return;
     }
@@ -601,6 +631,14 @@ export default function DocumentsPage() {
   const onDeleteCustom = async () => {
     if (!selected) return;
     if (!confirm("Удалить свой шаблон?")) return;
+    
+    if (isGuestUser) {
+      setCustomExists(false);
+      setCustomFileName(null);
+      setUseCustom(false);
+      return;
+    }
+
     try {
       await customTemplatesApi.remove(selected.id);
       setCustomExists(false);
@@ -612,7 +650,7 @@ export default function DocumentsPage() {
   };
 
   // ─── Превью ─────────────────────────────────────────
-  const onPreview = async () => {
+    const onPreview = async () => {
     if (!selected || previewing || generating || isSubmittingRef.current) return;
 
     const params = buildFinalParams();
@@ -627,6 +665,22 @@ export default function DocumentsPage() {
         await alertDialog(`Заполните поле: ${f.label}`, { title: "Ошибка", variant: "error" });
         return;
       }
+    }
+
+    if (isGuestUser) {
+      isSubmittingRef.current = true;
+      setPreviewing(true);
+      try {
+        const blob = await generateDemoDocxBlob(selected.id, params);
+        setPreviewBlob(blob);
+        setPreviewName(selected.title);
+      } catch (e: any) {
+        alert("Ошибка генерации превью: " + e.message);
+      } finally {
+        isSubmittingRef.current = false;
+        setPreviewing(false);
+      }
+      return;
     }
 
     isSubmittingRef.current = true;
@@ -646,7 +700,7 @@ export default function DocumentsPage() {
       isSubmittingRef.current = false;
       setPreviewing(false);
     }
-  };
+  };;
 
   // ─── Массовая генерация ─────────────────────────────
   const onDownloadExcelTemplate = async () => {
@@ -691,6 +745,61 @@ export default function DocumentsPage() {
       return acc;
     },
     {}
+  );
+
+  const emailPanelContent = (
+    <div className="absolute bottom-full left-0 mb-2 w-80 bg-white border border-slate-200 shadow-xl rounded-xl p-4 z-[100] animate-fade-in text-left">
+      <button onClick={() => setShowEmailPanel(false)} className="absolute top-3 right-3 text-slate-400 hover:text-slate-700">
+        <X className="w-4 h-4" />
+      </button>
+      <h3 className="font-semibold text-slate-900 mb-1">Сгенерировать документ</h3>
+      <p className="text-xs text-slate-500 mb-3">Укажите почту — сгенерируем документ и сохраним его в истории.</p>
+
+      {emailMode === "login" && (
+        <div className="mb-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+          <p className="text-xs text-amber-900 mb-2">Эта почта уже зарегистрирована. Введите пароль.</p>
+          {sentNote && <p className="text-xs text-emerald-700 mb-2">Пароль выслан на почту.</p>}
+          {loginError && (
+            <p className="text-xs text-rose-600 mb-2">
+              Пароль неверный.{" "}
+              <button type="button" onClick={handleResetPassword} disabled={resetting} className="underline font-semibold">
+                {resetting ? "Отправляем..." : "Восстановить"}
+              </button>
+            </p>
+          )}
+          <div className="flex gap-2">
+            <input
+              type="password"
+              value={loginPassword}
+              onChange={(e) => { setLoginPassword(e.target.value); setLoginError(false); }}
+              placeholder="Пароль"
+              className="!py-1.5 !px-3 !text-sm flex-1 min-w-0"
+            />
+            <button onClick={handleLogin} disabled={isRegistering} className="w-[84px] shrink-0 px-2 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-medium hover:bg-amber-700 disabled:opacity-50 flex flex-col items-center justify-center leading-tight text-center">
+              {isRegistering ? <Loader2 className="w-4 h-4 animate-spin" /> : "Войти"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {emailMode === "input" && (
+        <div>
+          <div className="flex items-center gap-2">
+            <input
+              type="email"
+              value={guestEmail}
+              onChange={(e) => { setGuestEmail(e.target.value); setEmailError(false); }}
+              placeholder="Ваша почта"
+              className={`!py-1.5 !px-3 !text-sm flex-1 min-w-0 rounded-lg border ${emailError ? "!border-red-500" : "border-slate-300"}`}
+            />
+            <button onClick={handleAttachEmail} disabled={isRegistering} className="w-[110px] shrink-0 px-2 py-1.5 rounded-lg bg-brand-600 text-white text-[11px] font-medium hover:bg-brand-700 disabled:opacity-50 flex flex-col items-center justify-center leading-tight text-center">
+              {isRegistering ? <Loader2 className="w-4 h-4 animate-spin" /> : <><span>Сгенерировать</span><span>документ</span></>}
+            </button>
+          </div>
+          <p className="text-[10px] text-slate-400 mt-2 leading-tight">Создадим аккаунт и пришлём пароль на почту.</p>
+        </div>
+      )}
+    </div>
   );
 
   return (
@@ -907,7 +1016,8 @@ export default function DocumentsPage() {
 
             {/* ─── Массовая генерация из Excel ─── */}
             {selected.notStored && (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-4 relative">
+
                 <div className="flex items-start gap-3">
                   <input
                     type="checkbox"
@@ -915,8 +1025,19 @@ export default function DocumentsPage() {
                     checked={useBatch}
                     onChange={(e) => {
                       const checked = e.target.checked;
+                      if (isGuestUser && checked) {
+                        setPendingAction("generateBatch");
+                        setShowEmailPanel(true);
+                        // Прокручиваем к кнопкам, чтобы пользователь увидел панель ввода почты
+                        setTimeout(() => {
+                          document.getElementById("doc-action-buttons")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                        }, 100);
+                        return; // Не ставим галочку, пока гость не авторизуется
+                      }
                       setUseBatch(checked);
-                      if (!checked) setBatchFile(null);
+                      if (!checked) {
+                        setBatchFile(null);
+                      }
                     }}
                     className="!w-4 !h-4 mt-1 !p-0 cursor-pointer"
                   />
@@ -1169,7 +1290,14 @@ export default function DocumentsPage() {
                   type="checkbox"
                   id="use-custom"
                   checked={useCustom}
-                  onChange={(e) => setUseCustom(e.target.checked)}
+                  onChange={(e) => {
+                    if (isGuestUser) {
+                      // В демо-режиме не даем включить галочку, показываем окно регистрации
+                      setShowEmailPanel(true);
+                    } else {
+                      setUseCustom(e.target.checked);
+                    }
+                  }}
                   className="!w-4 !h-4 mt-1 !p-0 cursor-pointer"
                 />
                 <div className="flex-1">
@@ -1180,15 +1308,23 @@ export default function DocumentsPage() {
                     >
                       Свой шаблон документа
                     </label>
-                    <a
-                      href="/help"
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (isGuestUser) {
+                          await alertDialog(
+                            "1. Поставьте галочку «Свой шаблон документа»\n2. Скачайте образец\n3. Отредактируйте его в Word (можно использовать плейсхолдеры вида {Организация}, {ФИО})\n4. Загрузите файл обратно",
+                            { title: "Как работает свой шаблон", variant: "default" }
+                          );
+                        } else {
+                          window.open("/help", "_blank");
+                        }
+                      }}
                       className="inline-flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700 hover:underline"
                     >
                       <HelpCircle className="w-3 h-3" />
                       Как это работает?
-                    </a>
+                    </button>
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
                     {useCustom
@@ -1261,63 +1397,8 @@ export default function DocumentsPage() {
             </div>
 
             {/* ─── Кнопки ─── */}
-            <div className="relative flex items-center gap-3 pt-4 border-t border-slate-100 flex-wrap">
-              {showEmailPanel && (
-                <div className="absolute bottom-full left-0 mb-2 w-80 bg-white border border-slate-200 shadow-xl rounded-xl p-4 z-[100] animate-fade-in text-left">
-                  <button onClick={() => setShowEmailPanel(false)} className="absolute top-3 right-3 text-slate-400 hover:text-slate-700">
-                    <X className="w-4 h-4" />
-                  </button>
-                  <h3 className="font-semibold text-slate-900 mb-1">Сгенерировать документ</h3>
-                  <p className="text-xs text-slate-500 mb-3">Укажите почту, чтобы скачать документ.</p>
-
-                  {emailMode === "login" && (
-                    <div className="mb-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-                      <p className="text-xs text-amber-900 mb-2">Эта почта уже зарегистрирована. Введите пароль.</p>
-                      {sentNote && <p className="text-xs text-emerald-700 mb-2">Пароль выслан на почту.</p>}
-                      {loginError && (
-                        <p className="text-xs text-rose-600 mb-2">
-                          Пароль неверный.{" "}
-                          <button type="button" onClick={handleResetPassword} disabled={resetting} className="underline font-semibold">
-                            {resetting ? "Отправляем..." : "Восстановить"}
-                          </button>
-                        </p>
-                      )}
-                      <div className="flex gap-2">
-                        <input
-                          type="password"
-                          value={loginPassword}
-                          onChange={(e) => { setLoginPassword(e.target.value); setLoginError(false); }}
-                          placeholder="Пароль"
-                          className="!py-1.5 !px-3 !text-sm !w-full"
-                        />
-                        <button onClick={handleLogin} disabled={isRegistering} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-medium hover:bg-amber-700 disabled:opacity-50 whitespace-nowrap flex items-center justify-center gap-1">
-                          {isRegistering ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-                          {isRegistering ? "..." : "Войти"}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {emailMode === "input" && (
-                      <div>
-                        <div className="flex gap-2">
-                          <input
-                            type="email"
-                            value={guestEmail}
-                            onChange={(e) => { setGuestEmail(e.target.value); setEmailError(false); }}
-                            placeholder="Ваша почта"
-                            className={`!py-1.5 !px-3 !text-sm !w-full ${emailError ? "!border-red-500" : ""}`}
-                          />
-                          <button onClick={handleAttachEmail} disabled={isRegistering} className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-medium hover:bg-brand-700 whitespace-nowrap flex items-center justify-center gap-1">
-                            {isRegistering ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-                            {isRegistering ? "..." : "Сгенерировать"}
-                          </button>
-                        </div>
-                        <p className="text-[10px] text-slate-400 mt-2 leading-tight">Создадим аккаунт и пришлём пароль на почту.</p>
-                      </div>
-                    )}
-                </div>
-              )}
+            <div id="doc-action-buttons" className="relative flex items-center gap-3 pt-4 border-t border-slate-100 flex-wrap">
+              {showEmailPanel && emailPanelContent}
 
               {useBatch ? (
                 <button
@@ -1411,12 +1492,39 @@ export default function DocumentsPage() {
         <DocxPreviewModal
           blob={previewBlob}
           fileName={previewName}
+          isDemo={isGuestUser}
           onClose={() => {
             setPreviewBlob(null);
             setPreviewName("");
           }}
         />
       )}
+    {demoPreviewData && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-fade-in" onClick={() => setDemoPreviewData(null)}>
+          <div className="bg-white rounded-lg shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            {/* Шапка модалки */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50">
+              <h3 className="font-semibold text-slate-900">Предпросмотр документа</h3>
+              <button onClick={() => setDemoPreviewData(null)} className="text-slate-400 hover:text-slate-700 transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            {/* "Бумага" A4 */}
+            <div className="flex-1 overflow-y-auto bg-slate-200 p-8 flex justify-center">
+              <div className="bg-white shadow-md w-full max-w-[210mm] min-h-[297mm] p-10 sm:p-12">
+                {demoPreviewData.content}
+              </div>
+            </div>
+            {/* Футер модалки */}
+            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end">
+              <button onClick={() => setDemoPreviewData(null)} className="px-6 py-2 bg-slate-200 text-slate-700 font-medium rounded-lg hover:bg-slate-300 transition-colors">
+                Закрыть
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
-  );
+
+        );
 }

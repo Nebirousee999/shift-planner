@@ -5,7 +5,7 @@ import {
   Loader2, ChevronLeft, ChevronRight, Plus, X, Clock, User, Eye, EyeOff, Trash2
 } from "lucide-react";
 import { api } from "../api/client";
-import { trackEvent } from "../lib/metrika";
+import { trackEvent, trackOnce } from "../lib/metrika";
 import { useAuth } from "../store/auth";
 import { useSeo } from "../lib/useSeo";
 //asd
@@ -468,6 +468,7 @@ export default function CalculatorPage() {
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    trackOnce("calc_save_account_click");
     await performSave(email);
   };
 
@@ -589,7 +590,7 @@ export default function CalculatorPage() {
               <p className="text-sm font-semibold text-rose-600 max-w-3xl flex items-start gap-2">
                 <AlertCircle className="w-5 h-5 shrink-0" />{isRealUser
                 ? <>Это демо-калькулятор: настройки не сохраняются в аккаунте. Для постоянного графика откройте <button onClick={() => navigate("/weeks")} className="underline font-medium">свой график</button>.</>
-                : <>Все настройки смен хранятся у вас в браузере временно, чтобы их не потерять сохраните их на сайт.</>}
+                : <>График готов? Скачайте его в Excel — файл придёт на почту. Смены сохранятся в аккаунте и не потеряются</>}
               </p>
             ) : (
               <p className="text-sm text-slate-700 max-w-3xl animate-fade-in font-medium">
@@ -600,31 +601,31 @@ export default function CalculatorPage() {
           
           <div className="shrink-0">
             {!isSaving ? (
-              <div className="flex flex-col sm:flex-row gap-2 w-full xl:w-auto items-center">
-<button
-                disabled={isDownloading}
-                onClick={() => { void downloadExcel(); }}
-                className="inline-flex items-center gap-2 bg-brand-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-brand-700 shadow-sm transition-all w-full xl:w-auto justify-center"
-              >
-                {isDownloading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />} Скачать Excel
-              </button>
-              {!isRealUser && (
-              <button
-                onClick={() => { setIsSaving(true); trackEvent("calc_save_click"); }}
-                className="inline-flex items-center gap-2 bg-slate-100 text-slate-800 px-6 py-3 rounded-xl font-bold hover:bg-slate-200 shadow-sm transition-all w-full xl:w-auto justify-center"
-              >
-                <Mail className="w-5 h-5" /> Сохранить на сайт
-              </button>
-              )}
-              {isRealUser && (
-              <button
-                onClick={() => navigate("/weeks")}
-                className="inline-flex items-center gap-2 bg-slate-100 text-slate-800 px-6 py-3 rounded-xl font-bold hover:bg-slate-200 shadow-sm transition-all w-full xl:w-auto justify-center"
-              >
-                <User className="w-5 h-5" /> Открыть мой график
-              </button>
-              )}
-</div>
+              <div className="flex flex-col gap-3 w-full xl:w-auto items-center xl:items-end">
+                <button
+                  disabled={isDownloading}
+                  onClick={() => { trackOnce("calc_download_excel_click"); void downloadExcel(); }}
+                  className="inline-flex items-center gap-2 bg-brand-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-brand-700 shadow-sm transition-all w-full xl:w-auto justify-center"
+                >
+                  {isDownloading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />} Скачать Excel
+                </button>
+                {!isRealUser && (
+                  <button
+                    onClick={() => { trackOnce("calc_open_save_form_click"); setIsSaving(true); }}
+                    className="text-sm font-medium text-slate-500 hover:text-brand-600 underline decoration-slate-300 underline-offset-4 transition-colors"
+                  >
+                    Или сохраните график в аккаунте
+                  </button>
+                )}
+                {isRealUser && (
+                  <button
+                    onClick={() => navigate("/weeks")}
+                    className="text-sm font-medium text-slate-500 hover:text-brand-600 underline decoration-slate-300 underline-offset-4 transition-colors"
+                  >
+                    Открыть мой график
+                  </button>
+                )}
+              </div>
             ) : (
               <form onSubmit={onSubmit} className="flex flex-col sm:flex-row gap-2 w-full xl:w-auto animate-fade-in">
                 <input 
@@ -641,7 +642,7 @@ export default function CalculatorPage() {
                   className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-emerald-700 shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 whitespace-nowrap"
                 >
                   {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Mail className="w-4 h-4" />}
-                  {loading ? "Привязка..." : "Привязать"}
+                  {loading ? "Сохранение..." : "Сохранить в аккаунте"}
                 </button>
               </form>
             )}
@@ -1515,6 +1516,7 @@ export default function CalculatorPage() {
               />
               <button 
                 onClick={async () => {
+                  trackOnce("calc_modal_save_click");
                   const ok = await performSave(modalEmail);
                   if (ok) setShowSaveModal(false);
                 }}
@@ -1522,7 +1524,7 @@ export default function CalculatorPage() {
                 className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-emerald-700 shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 whitespace-nowrap"
               >
                 {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Mail className="w-4 h-4" />}
-                {loading ? "Отправка..." : "Отправить"}
+                {loading ? "Сохранение..." : "Сохранить в аккаунте"}
               </button>
             </div>
             <button onClick={() => setShowSaveModal(false)} className="mt-4 text-sm text-slate-500 hover:text-slate-700 font-medium">

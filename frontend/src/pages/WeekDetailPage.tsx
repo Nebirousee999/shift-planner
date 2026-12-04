@@ -1471,6 +1471,19 @@ export default function WeekDetailPage() {
                             </span>
                           </div>
 
+                        {/* Кнопки принятия/отклонения прямо на карточке */}
+                        {hasPending && (
+                          <div className="mt-2 p-2 bg-white rounded border border-amber-300 shadow-sm animate-fade-in" onClick={(e) => e.stopPropagation()}>
+                            <div className="text-[11px] font-semibold text-amber-800 mb-1.5 flex items-center gap-1">
+                              <CalendarDays className="w-3.5 h-3.5" /> Запрос на изменение
+                            </div>
+                            <div className="flex gap-1.5">
+                              <button onClick={(e) => { e.stopPropagation(); onApproveShiftChange(pending!.id); }} className="flex-1 bg-emerald-600 text-white text-[10px] py-1 rounded hover:bg-emerald-700 font-medium">Принять</button>
+                              <button onClick={(e) => { e.stopPropagation(); onRejectShiftChange(pending!.id); }} className="flex-1 bg-rose-100 text-rose-700 text-[10px] py-1 rounded hover:bg-rose-200 font-medium">Отклонить</button>
+                            </div>
+                          </div>
+                        )}
+
                         {/* Красивая всплывающая подсказка при наведении */}
                         {hasPending && (
                           <div className="absolute bottom-[calc(100%+8px)] left-1/2 -translate-x-1/2 w-64 bg-slate-800 text-white p-3 rounded-xl shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-[60] pointer-events-none text-center leading-snug">

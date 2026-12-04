@@ -6,22 +6,39 @@ type Props = {
   blob: Blob;
   fileName: string;
   onClose: () => void;
+  isDemo?: boolean;
 };
 
 export default function DocxPreviewModal({
   blob,
   fileName,
   onClose,
+  isDemo,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [textContent, setTextContent] = useState<string | null>(null);
 
   useEffect(() => {
     if (!containerRef.current) return;
     setLoading(true);
     setError(null);
+    setTextContent(null);
 
+    // Если это обычный текст (гостевая заглушка), просто показываем его
+    if (blob.type.includes("text")) {
+      blob.text().then(text => {
+        setTextContent(text);
+        setLoading(false);
+      }).catch(() => {
+        setError("Ошибка чтения текста");
+        setLoading(false);
+      });
+      return;
+    }
+
+    // Иначе рендерим как DOCX
     renderAsync(blob, containerRef.current, undefined, {
       className: "docx-preview",
       inWrapper: true,
@@ -43,9 +60,10 @@ export default function DocxPreviewModal({
 
   const onDownload = () => {
     const url = URL.createObjectURL(blob);
+    const ext = blob.type.includes("text") ? ".txt" : ".docx";
     const a = document.createElement("a");
     a.href = url;
-    a.download = fileName.endsWith(".docx") ? fileName : `${fileName}.docx`;
+    a.download = fileName.endsWith(ext) ? fileName : `${fileName}${ext}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -77,13 +95,16 @@ export default function DocxPreviewModal({
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              onClick={onDownload}
-              className="inline-flex items-center gap-1.5 bg-brand-600 text-white px-3 py-1.5 rounded-lg hover:bg-brand-700 text-xs font-medium transition-colors"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Скачать
-            </button>
+            {/* Скрываем кнопку скачивания, если это демо */}
+            {!isDemo && (
+              <button
+                onClick={onDownload}
+                className="inline-flex items-center gap-1.5 bg-brand-600 text-white px-3 py-1.5 rounded-lg hover:bg-brand-700 text-xs font-medium transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Скачать
+              </button>
+            )}
             <button
               onClick={onClose}
               className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
@@ -108,10 +129,16 @@ export default function DocxPreviewModal({
             </div>
           )}
 
-          <div
-            ref={containerRef}
-            className="docx-preview-container max-w-3xl mx-auto"
-          />
+          {textContent ? (
+            <div className="bg-white max-w-3xl mx-auto p-8 rounded-xl shadow-md whitespace-pre-wrap font-mono text-sm text-slate-700">
+              {textContent}
+            </div>
+          ) : (
+            <div
+              ref={containerRef}
+              className="docx-preview-container max-w-3xl mx-auto"
+            />
+          )}
         </div>
       </div>
 
