@@ -15,9 +15,10 @@ const DIST = join(ROOT, "dist");
 
 // ─── 1. Извлекаем слаги статей из blogData.ts ───
 const blogDataSrc = await readFile(join(ROOT, "src", "data", "blogData.ts"), "utf8");
-const slugs = [...blogDataSrc.matchAll(/slug:\s*["']([^"']+)["']/g)].map(m => m[1]);
+const slugs = [...blogDataSrc.matchAll(/slug:s*["']([^"']+)["']/g)].map(m => m[1]);
 const routes = ["/", "/blog", ...slugs.map(s => `/blog/${s}`)];
-console.log(`\n[prerender] Routes to prerender: ${routes.length}`);
+console.log(`
+[prerender] Routes to prerender: ${routes.length}`);
 
 // ─── 2. Простой статический сервер для dist/ ───
 const MIME = {
@@ -91,13 +92,10 @@ try {
 const getBrowserPath = () => {
   const localAppData = process.env.LOCALAPPDATA || "";
   const paths = [
-    // Google Chrome
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    // Microsoft Edge
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    // Yandex Browser (Яндекс.Браузер)
     "C:\\Program Files\\Yandex\\YandexBrowser\\Application\\browser.exe",
     "C:\\Program Files (x86)\\Yandex\\YandexBrowser\\Application\\browser.exe",
     localAppData ? localAppData + "\\Yandex\\YandexBrowser\\Application\\browser.exe" : ""
@@ -112,7 +110,8 @@ const getBrowserPath = () => {
 const execPath = getBrowserPath();
 console.log("[prerender] Using browser:", execPath || "Puppeteer default");
 
-const browser = await puppeteer.launch({ ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}), 
+const browser = await puppeteer.launch({ 
+  ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}), 
   headless: true,
   executablePath: execPath,
   args: ['--disable-extensions', '--no-sandbox', '--disable-setuid-sandbox']
@@ -123,58 +122,48 @@ await page.setViewport({ width: 1280, height: 800 });
 
 let errors = 0;
 
+// Читаем базовый шаблон один раз, чтобы вставлять контент только в него
+const baseHtmlTemplate = await readFile(join(DIST, "spa-shell.html"), "utf8");
+
 for (const route of routes) {
   const url = `http://127.0.0.1:${port}${route}`;
   console.log(`[prerender] Rendering ${route}...`);
 
   try {
     await page.goto(url, { waitUntil: "networkidle2", timeout: 90000 });
-    // Дополнительный таймаут, чтобы React useEffect выставил мета-теги
     await new Promise((r) => setTimeout(r, 800));
 
-    // Динамически обновляем OG-теги на основе реальных данных страницы
     await page.evaluate(() => {
       const title = document.title;
       const desc = document.querySelector('meta[name="description"]')?.getAttribute('content') || '';
       const route = window.location.pathname;
-      
       const setMeta = (property, content) => {
         let el = document.querySelector(`meta[property="${property}"]`);
         if (el) el.setAttribute('content', content);
       };
-      
       setMeta('og:title', title);
       setMeta('og:description', desc);
       setMeta('og:url', 'https://shift-planner.ru' + route);
-      
-      // Twitter-теги
-      setMeta('twitter:title', title);
-      setMeta('twitter:description', desc);
-      setMeta('twitter:url', 'https://shift-planner.ru' + route);
-      
-      // Twitter-теги
-      setMeta('twitter:title', title);
-      setMeta('twitter:description', desc);
-      setMeta('twitter:url', 'https://shift-planner.ru' + route);
-      
-      // Twitter-теги
       setMeta('twitter:title', title);
       setMeta('twitter:description', desc);
       setMeta('twitter:url', 'https://shift-planner.ru' + route);
     });
 
-    let html = await page.content();
+    const rootHtml = await page.evaluate(() => {
+      const root = document.getElementById('root');
+      return root ? root.innerHTML : '';
+    });
     
-    // 1. Убираем локальный порт
-    html = html.replace(/http:\/\/127\.0\.0\.1:\d+/g, "");
-    // 2. Убираем tag_phono.js
-    html = html.replace(/<script[^>]*src="https:\/\/mc\.yandex\.ru\/metrika\/tag_phono\.js"[^>]*><\/script>/g, "");
-    // 3. Убираем баннер cookie
-    html = html.replace(/<div class="fixed bottom-4 left-4 right-4[^>]*>[\s\S]*?<\/div><\/div><\/div>/g, "");
+    // Вставляем отрендеренный HTML строго в #root базового шаблона
+    let finalHtml = baseHtmlTemplate.replace('<div id="root"></div>', `<div id="root">${rootHtml}</div>`);
+    
+    finalHtml = finalHtml.replace(/http:\/\/127\.0\.0\.1:\d+/g, "");
+    finalHtml = finalHtml.replace(/<script[^>]*src="https:\/\/mc\.yandex\.ru\/metrika\/tag_phono\.js"[^>]*><\/script>/g, "");
+    finalHtml = finalHtml.replace(/<div class="fixed bottom-4 left-4 right-4[^>]*>[\s\S]*?<\/div><\/div><\/div>/g, "");
 
     const targetDir = route === "/" ? DIST : join(DIST, route);
     await mkdir(targetDir, { recursive: true });
-    await writeFile(join(targetDir, "index.html"), html, "utf8");
+    await writeFile(join(targetDir, "index.html"), finalHtml, "utf8");
     console.log(`[prerender]   ✓ saved: ${route}/index.html`);
   } catch (e) {
     console.warn(`[prerender]   ↺ retry ${route} (${e.message})`);
@@ -182,14 +171,20 @@ for (const route of routes) {
       await page.goto(url, { waitUntil: "networkidle2", timeout: 120000 });
       await new Promise((r) => setTimeout(r, 800));
 
-      let html = await page.content();
-      html = html.replace(/http:\/\/127\.0\.0\.1:\d+/g, "");
-      html = html.replace(/<script[^>]*src="https:\/\/mc\.yandex\.ru\/metrika\/tag_phono\.js"[^>]*><\/script>/g, "");
-      html = html.replace(/<div class="fixed bottom-4 left-4 right-4[^>]*>[\s\S]*?<\/div><\/div><\/div>/g, "");
+      const rootHtml = await page.evaluate(() => {
+        const root = document.getElementById('root');
+        return root ? root.innerHTML : '';
+      });
+      
+      let finalHtml = baseHtmlTemplate.replace('<div id="root"></div>', `<div id="root">${rootHtml}</div>`);
+      
+      finalHtml = finalHtml.replace(/http:\/\/127\.0\.0\.1:\d+/g, "");
+      finalHtml = finalHtml.replace(/<script[^>]*src="https:\/\/mc\.yandex\.ru\/metrika\/tag_phono\.js"[^>]*><\/script>/g, "");
+      finalHtml = finalHtml.replace(/<div class="fixed bottom-4 left-4 right-4[^>]*>[\s\S]*?<\/div><\/div><\/div>/g, "");
 
       const targetDir = route === "/" ? DIST : join(DIST, route);
       await mkdir(targetDir, { recursive: true });
-      await writeFile(join(targetDir, "index.html"), html, "utf8");
+      await writeFile(join(targetDir, "index.html"), finalHtml, "utf8");
       console.log(`[prerender]   ✓ saved on retry: ${route}/index.html`);
     } catch (e2) {
       console.error(`[prerender]   ✗ error on ${route}:`, e2.message);

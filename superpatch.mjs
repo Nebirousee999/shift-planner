@@ -1,72 +1,221 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+// superpatch.mjs
+// Правка: Полная перезапись prerender.mjs для корректного извлечения HTML из #root.
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+import fs from "fs";
+import path from "path";
 
-const filePath = path.join(__dirname, 'frontend', 'scripts', 'prerender.mjs');
+const targetPath = path.resolve(process.cwd(), "frontend/scripts/prerender.mjs");
 
-if (!fs.existsSync(filePath)) {
-  console.error(`❌ Не найден файл: ${filePath}`);
-  process.exit(1);
+const newContent = `// frontend/scripts/prerender.mjs
+// Пререндер статических страниц (лендинг + статьи) через современный Puppeteer.
+// Запускается автоматически после vite build.
+
+import fs from "fs";
+import puppeteer from "puppeteer";
+import { createServer } from "http";
+import { readFile, writeFile, mkdir, stat, copyFile } from "fs/promises";
+import { join, extname, dirname } from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(__dirname, "..");
+const DIST = join(ROOT, "dist");
+
+// ─── 1. Извлекаем слаги статей из blogData.ts ───
+const blogDataSrc = await readFile(join(ROOT, "src", "data", "blogData.ts"), "utf8");
+const slugs = [...blogDataSrc.matchAll(/slug:\s*["']([^"']+)["']/g)].map(m => m[1]);
+const routes = ["/", "/blog", ...slugs.map(s => \`/blog/\${s}\`)];
+console.log(\`\n[prerender] Routes to prerender: \${routes.length}\`);
+
+// ─── 2. Простой статический сервер для dist/ ───
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
+  ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/xml",
+};
+
+const server = createServer(async (req, res) => {
+  try {
+    const pathname = decodeURIComponent((req.url || "/").split("?")[0]);
+    let filePath = join(DIST, pathname);
+    let isFile = false;
+
+    try {
+      const s = await stat(filePath);
+      if (s.isDirectory()) filePath = join(filePath, "index.html");
+      isFile = true;
+    } catch {
+      if (!extname(pathname)) {
+        filePath = join(DIST, "index.html");
+        isFile = true;
+      }
+    }
+
+    if (!isFile) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+
+    const content = await readFile(filePath);
+    const ext = extname(filePath).toLowerCase();
+    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+    res.end(content);
+  } catch (e) {
+    console.error("[prerender] Server error:", e);
+    res.writeHead(500);
+    res.end("Internal error");
+  }
+});
+
+await new Promise((resolve, reject) => {
+  server.listen(0, "127.0.0.1", () => resolve(undefined));
+  server.on("error", reject);
+});
+const port = server.address().port;
+console.log(\`[prerender] Static server: http://127.0.0.1:\${port}\`);
+
+// Сохраняем чистую SPA-заглушку ДО перезаписи index.html лендингом.
+// Она станет fallback'ом nginx для всех SPA-маршрутов (/demo/*, /app/* и т.д.)
+try {
+  await copyFile(join(DIST, "index.html"), join(DIST, "spa-shell.html"));
+  console.log("[prerender] SPA shell saved: dist/spa-shell.html");
+} catch (e) {
+  console.warn("[prerender] Не удалось сохранить spa-shell.html:", e.message);
 }
 
-let content = fs.readFileSync(filePath, 'utf8');
-let changed = 0;
+// ─── 3. Puppeteer: рендерим каждый маршрут ───
+const getBrowserPath = () => {
+  const localAppData = process.env.LOCALAPPDATA || "";
+  const paths = [
+    "C:\\\\Program Files\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe",
+    "C:\\\\Program Files (x86)\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe",
+    "C:\\\\Program Files (x86)\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe",
+    "C:\\\\Program Files\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe",
+    "C:\\\\Program Files\\\\Yandex\\\\YandexBrowser\\\\Application\\\\browser.exe",
+    "C:\\\\Program Files (x86)\\\\Yandex\\\\YandexBrowser\\\\Application\\\\browser.exe",
+    localAppData ? localAppData + "\\\\Yandex\\\\YandexBrowser\\\\Application\\\\browser.exe" : ""
+  ];
+  
+  for (const p of paths) {
+    if (p && fs.existsSync(p)) return p;
+  }
+  return undefined;
+};
 
-// 1. networkidle0 → networkidle2 и таймаут 45s → 90s
-const from1 = 'waitUntil: "networkidle0", timeout: 45000';
-const to1   = 'waitUntil: "networkidle2", timeout: 90000';
+const execPath = getBrowserPath();
+console.log("[prerender] Using browser:", execPath || "Puppeteer default");
 
-if (content.includes(to1) && !content.includes(from1)) {
-  console.log('ℹ️  Уже пропатчено: networkidle2 + 90s');
-} else if (content.includes(from1)) {
-  content = content.split(from1).join(to1);
-  changed++;
-  console.log('✅ Навигация: networkidle2, таймаут 90 секунд');
+const browser = await puppeteer.launch({ 
+  ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}), 
+  headless: true,
+  executablePath: execPath,
+  args: ['--disable-extensions', '--no-sandbox', '--disable-setuid-sandbox']
+});
+const page = await browser.newPage();
+await page.setExtraHTTPHeaders({ "Accept-Language": "ru-RU,ru;q=0.9" });
+await page.setViewport({ width: 1280, height: 800 });
+
+let errors = 0;
+
+// Читаем базовый шаблон один раз, чтобы вставлять контент только в него
+const baseHtmlTemplate = await readFile(join(DIST, "spa-shell.html"), "utf8");
+
+for (const route of routes) {
+  const url = \`http://127.0.0.1:\${port}\${route}\`;
+  console.log(\`[prerender] Rendering \${route}...\`);
+
+  try {
+    await page.goto(url, { waitUntil: "networkidle2", timeout: 90000 });
+    await new Promise((r) => setTimeout(r, 800));
+
+    await page.evaluate(() => {
+      const title = document.title;
+      const desc = document.querySelector('meta[name="description"]')?.getAttribute('content') || '';
+      const route = window.location.pathname;
+      const setMeta = (property, content) => {
+        let el = document.querySelector(\`meta[property="\${property}"]\`);
+        if (el) el.setAttribute('content', content);
+      };
+      setMeta('og:title', title);
+      setMeta('og:description', desc);
+      setMeta('og:url', 'https://shift-planner.ru' + route);
+      setMeta('twitter:title', title);
+      setMeta('twitter:description', desc);
+      setMeta('twitter:url', 'https://shift-planner.ru' + route);
+    });
+
+    const rootHtml = await page.evaluate(() => {
+      const root = document.getElementById('root');
+      return root ? root.innerHTML : '';
+    });
+    
+    // Вставляем отрендеренный HTML строго в #root базового шаблона
+    let finalHtml = baseHtmlTemplate.replace('<div id="root"></div>', \`<div id="root">\${rootHtml}</div>\`);
+    
+    finalHtml = finalHtml.replace(/http:\\/\\/127\\.0\\.0\\.1:\\d+/g, "");
+    finalHtml = finalHtml.replace(/<script[^>]*src="https:\\/\\/mc\\.yandex\\.ru\\/metrika\\/tag_phono\\.js"[^>]*><\\/script>/g, "");
+    finalHtml = finalHtml.replace(/<div class="fixed bottom-4 left-4 right-4[^>]*>[\\s\\S]*?<\\/div><\\/div><\\/div>/g, "");
+
+    const targetDir = route === "/" ? DIST : join(DIST, route);
+    await mkdir(targetDir, { recursive: true });
+    await writeFile(join(targetDir, "index.html"), finalHtml, "utf8");
+    console.log(\`[prerender]   ✓ saved: \${route}/index.html\`);
+  } catch (e) {
+    console.warn(\`[prerender]   ↺ retry \${route} (\${e.message})\`);
+    try {
+      await page.goto(url, { waitUntil: "networkidle2", timeout: 120000 });
+      await new Promise((r) => setTimeout(r, 800));
+
+      const rootHtml = await page.evaluate(() => {
+        const root = document.getElementById('root');
+        return root ? root.innerHTML : '';
+      });
+      
+      let finalHtml = baseHtmlTemplate.replace('<div id="root"></div>', \`<div id="root">\${rootHtml}</div>\`);
+      
+      finalHtml = finalHtml.replace(/http:\\/\\/127\\.0\\.0\\.1:\\d+/g, "");
+      finalHtml = finalHtml.replace(/<script[^>]*src="https:\\/\\/mc\\.yandex\\.ru\\/metrika\\/tag_phono\\.js"[^>]*><\\/script>/g, "");
+      finalHtml = finalHtml.replace(/<div class="fixed bottom-4 left-4 right-4[^>]*>[\\s\\S]*?<\\/div><\\/div><\\/div>/g, "");
+
+      const targetDir = route === "/" ? DIST : join(DIST, route);
+      await mkdir(targetDir, { recursive: true });
+      await writeFile(join(targetDir, "index.html"), finalHtml, "utf8");
+      console.log(\`[prerender]   ✓ saved on retry: \${route}/index.html\`);
+    } catch (e2) {
+      console.error(\`[prerender]   ✗ error on \${route}:\`, e2.message);
+      errors++;
+    }
+  }
+}
+
+await browser.close();
+server.close();
+
+if (errors > 0) {
+  console.warn(\`\\n[prerender] Completed with \${errors} error(s). Проверьте логи.\`);
+  process.exit(0);
+}
+
+console.log("\\n[prerender] ✅ Complete. All routes saved.");
+`;
+
+if (fs.existsSync(targetPath)) {
+  fs.writeFileSync(targetPath, newContent, "utf8");
+  console.log("✓ frontend/scripts/prerender.mjs — полностью перезаписан.");
 } else {
-  console.warn('⚠️  Фрагмент навигации не найден — пришлите строку page.goto целиком');
+  console.error("✗ Файл frontend/scripts/prerender.mjs не найден.");
 }
 
-// 2. Ретрай: если страница не отрендерилась, пробуем ещё раз перед тем, как сдаться
-const from2 = '  } catch (e) {\n    console.error(`[prerender]   ✗ error on ${route}:`, e.message);\n    errors++;\n  }';
-const to2 = [
-  '  } catch (e) {',
-  '    console.warn(`[prerender]   ↺ retry ${route} (${e.message})`);',
-  '    try {',
-  '      await page.goto(url, { waitUntil: "networkidle2", timeout: 120000 });',
-  '      await new Promise((r) => setTimeout(r, 800));',
-  '',
-  '      let html = await page.content();',
-  '      html = html.replace(/http:\\/\\/127\\.0\\.0\\.1:\\d+/g, "");',
-  '      html = html.replace(/<script[^>]*src="https:\\/\\/mc\\.yandex\\.ru\\/metrika\\/tag_phono\\.js"[^>]*><\\/script>/g, "");',
-  '      html = html.replace(/<div class="fixed bottom-4 left-4 right-4[^>]*>[\\s\\S]*?<\\/div><\\/div><\\/div>/g, "");',
-  '',
-  '      const targetDir = route === "/" ? DIST : join(DIST, route);',
-  '      await mkdir(targetDir, { recursive: true });',
-  '      await writeFile(join(targetDir, "index.html"), html, "utf8");',
-  '      console.log(`[prerender]   ✓ saved on retry: ${route}/index.html`);',
-  '    } catch (e2) {',
-  '      console.error(`[prerender]   ✗ error on ${route}:`, e2.message);',
-  '      errors++;',
-  '    }',
-  '  }',
-].join('\n');
-
-if (content.includes(to2)) {
-  console.log('ℹ️  Уже пропатчено: ретрай');
-} else if (content.includes(from2)) {
-  content = content.replace(from2, to2);
-  changed++;
-  console.log('✅ Добавлен ретрай для упавших страниц');
-} else {
-  console.warn('⚠️  Блок catch не найден — проверьте формат файла (отступы могли отличаться)');
-}
-
-if (changed > 0) {
-  fs.copyFileSync(filePath, filePath + '.bak');
-  fs.writeFileSync(filePath, content, 'utf8');
-  console.log(`💾 Обновлён: ${filePath}`);
-} else {
-  console.log('ℹ️  Изменения не требуются.');
-}
+console.log("\n✅ Правка применена успешно. Теперь запусти билд заново: npm run build");
