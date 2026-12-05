@@ -216,7 +216,7 @@ function ShiftLines({
     return `#${to(nr)}${to(ng)}${to(nb)}`;
   };
   return (
-    <div className="absolute bottom-0 left-0 right-0 h-[68%] flex flex-col w-full pointer-events-none z-0">
+    <div className="absolute bottom-0 left-0 right-0 h-[64%] flex flex-col w-full pointer-events-none z-0">
       {lanes.map((lane, idx) => {
         const topPct = (idx / lanes.length) * 100;
         const heightPct = (1 / lanes.length) * 100;
@@ -764,7 +764,9 @@ export default function WeeksPage() {
         {error && <p className="text-red-500 text-sm">{error}</p>}
 
         {/* Календарь */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <div className="min-w-[800px]">
           <div className="flex bg-slate-50 border-b border-slate-200">
             <div className="flex-1 grid grid-cols-7">
               {WEEKDAYS_RU.map((d, i) => (
@@ -778,7 +780,7 @@ export default function WeeksPage() {
                 </div>
               ))}
             </div>
-            <div className="w-36 shrink-0 border-l border-slate-200 bg-slate-100/50" />
+            <div className="w-24 sm:w-36 shrink-0 sticky right-0 z-30 border-l border-slate-200 bg-slate-50 shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.1)]" />
           </div>
 
           {calendarWeeks.map((week) => {
@@ -831,12 +833,12 @@ export default function WeeksPage() {
                     return (
                       <div
                         key={dateStr}
-                        className={`relative pt-1 px-1 pb-1 flex flex-col border-r border-slate-100 last:border-0 aspect-[4/3] overflow-hidden ${
+                        className={`relative pt-1 px-1 pb-0 flex flex-col h-full min-h-[110px] border-r border-slate-100 last:border-0 overflow-hidden ${
                           isToday ? "bg-blue-100/60" : isWeekend ? "bg-slate-50/40" : ""
                         }`}
                       >
-                        <div className="absolute top-[31%] bottom-0 left-0 right-0 bg-slate-200 z-0 pointer-events-none" />
-                        <div className="absolute top-0 left-0 right-0 h-[32%] bg-white z-0 pointer-events-none" />
+                        <div className="absolute top-[36%] bottom-0 left-0 right-0 bg-slate-200 z-0 pointer-events-none" />
+                        <div className="absolute top-0 left-0 right-0 h-[36%] bg-white z-0 pointer-events-none" />
                         <ShiftLines shifts={dayShifts} templateColorById={templateColorById} userColorById={userColorById} />
 
                         {hasPendingRequest && (
@@ -859,11 +861,9 @@ export default function WeeksPage() {
                         </div>
 
                         {dayShifts.length > 0 && (
-                          <div className="absolute top-6 left-0 right-0 z-10 px-1 pt-0 flex items-center gap-1 pointer-events-none">
-                            <div className="flex items-center gap-1 leading-tight">
-                              <span className="text-[10px] font-bold text-slate-700">{dayShifts.length} см.</span>
-                              <span className="text-[10px] font-bold text-emerald-700">{new Intl.NumberFormat("ru-RU").format(dayCost)} ₽</span>
-                            </div>
+                          <div className="absolute top-[22px] left-0 right-0 z-10 px-1 flex items-center justify-start gap-1 pointer-events-none">
+                            <span className="text-[10px] font-bold text-slate-700">{dayShifts.length} см.</span>
+                            <span className="text-[10px] font-bold text-emerald-700">{new Intl.NumberFormat("ru-RU").format(dayCost)} ₽</span>
                           </div>
                         )}
                       </div>
@@ -872,12 +872,12 @@ export default function WeeksPage() {
                 </div>
 
                 {/* Правая колонка: статус + копировать/вставить */}
-                <div className="w-36 shrink-0 border-l border-slate-200 bg-slate-50/80 flex flex-col justify-between items-center px-2 py-2 text-center">
+                <div className="w-24 sm:w-36 shrink-0 sticky right-0 z-20 border-l border-slate-200 bg-slate-50 flex flex-col justify-between items-center px-1 sm:px-2 py-2 text-center shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.1)]">
                   <div className="flex items-center justify-center gap-1 w-full mt-1">
                     {meta && StatusIcon ? (
                       <>
                         <span
-                          className={`inline-flex items-center justify-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-medium shadow-sm ${meta.badge}`}
+                          className={`inline-flex items-center justify-center gap-1 text-[9px] sm:text-[10px] px-1.5 sm:px-2 py-0.5 rounded-full font-medium shadow-sm whitespace-nowrap ${meta.badge}`}
                         >
                           <StatusIcon className="w-3 h-3" />
                           {meta.label}
@@ -947,6 +947,8 @@ export default function WeeksPage() {
               </div>
             );
           })}
+            </div>
+          </div>
         </div>
 
         {/* Легенда */}
