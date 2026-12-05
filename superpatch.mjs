@@ -1,221 +1,48 @@
 // superpatch.mjs
-// Правка: Полная перезапись prerender.mjs для корректного извлечения HTML из #root.
+// Правка: Исправление nginx.conf для разделения SPA-маршрутов (/demo) и лендинга.
 
-import fs from "fs";
-import path from "path";
+import fs from 'fs';
+import path from 'path';
 
-const targetPath = path.resolve(process.cwd(), "frontend/scripts/prerender.mjs");
+const nginxConf = `server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
 
-const newContent = `// frontend/scripts/prerender.mjs
-// Пререндер статических страниц (лендинг + статьи) через современный Puppeteer.
-// Запускается автоматически после vite build.
-
-import fs from "fs";
-import puppeteer from "puppeteer";
-import { createServer } from "http";
-import { readFile, writeFile, mkdir, stat, copyFile } from "fs/promises";
-import { join, extname, dirname } from "path";
-import { fileURLToPath } from "url";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(__dirname, "..");
-const DIST = join(ROOT, "dist");
-
-// ─── 1. Извлекаем слаги статей из blogData.ts ───
-const blogDataSrc = await readFile(join(ROOT, "src", "data", "blogData.ts"), "utf8");
-const slugs = [...blogDataSrc.matchAll(/slug:\s*["']([^"']+)["']/g)].map(m => m[1]);
-const routes = ["/", "/blog", ...slugs.map(s => \`/blog/\${s}\`)];
-console.log(\`\n[prerender] Routes to prerender: \${routes.length}\`);
-
-// ─── 2. Простой статический сервер для dist/ ───
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".ico": "image/x-icon",
-  ".woff2": "font/woff2",
-  ".json": "application/json",
-  ".webmanifest": "application/manifest+json",
-  ".txt": "text/plain; charset=utf-8",
-  ".xml": "application/xml",
-};
-
-const server = createServer(async (req, res) => {
-  try {
-    const pathname = decodeURIComponent((req.url || "/").split("?")[0]);
-    let filePath = join(DIST, pathname);
-    let isFile = false;
-
-    try {
-      const s = await stat(filePath);
-      if (s.isDirectory()) filePath = join(filePath, "index.html");
-      isFile = true;
-    } catch {
-      if (!extname(pathname)) {
-        filePath = join(DIST, "index.html");
-        isFile = true;
-      }
+    # Для всех SPA-маршрутов (демо, личный кабинет) отдаем чистый каркас без лендинга
+    location /demo {
+        try_files $uri $uri/ /spa-shell.html;
     }
 
-    if (!isFile) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
+    # Для остальных страниц (лендинг, блог) отдаем предрендеренный index.html
+    location / {
+        try_files $uri $uri/ /index.html;
     }
 
-    const content = await readFile(filePath);
-    const ext = extname(filePath).toLowerCase();
-    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
-    res.end(content);
-  } catch (e) {
-    console.error("[prerender] Server error:", e);
-    res.writeHead(500);
-    res.end("Internal error");
-  }
-});
-
-await new Promise((resolve, reject) => {
-  server.listen(0, "127.0.0.1", () => resolve(undefined));
-  server.on("error", reject);
-});
-const port = server.address().port;
-console.log(\`[prerender] Static server: http://127.0.0.1:\${port}\`);
-
-// Сохраняем чистую SPA-заглушку ДО перезаписи index.html лендингом.
-// Она станет fallback'ом nginx для всех SPA-маршрутов (/demo/*, /app/* и т.д.)
-try {
-  await copyFile(join(DIST, "index.html"), join(DIST, "spa-shell.html"));
-  console.log("[prerender] SPA shell saved: dist/spa-shell.html");
-} catch (e) {
-  console.warn("[prerender] Не удалось сохранить spa-shell.html:", e.message);
-}
-
-// ─── 3. Puppeteer: рендерим каждый маршрут ───
-const getBrowserPath = () => {
-  const localAppData = process.env.LOCALAPPDATA || "";
-  const paths = [
-    "C:\\\\Program Files\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe",
-    "C:\\\\Program Files (x86)\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe",
-    "C:\\\\Program Files (x86)\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe",
-    "C:\\\\Program Files\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe",
-    "C:\\\\Program Files\\\\Yandex\\\\YandexBrowser\\\\Application\\\\browser.exe",
-    "C:\\\\Program Files (x86)\\\\Yandex\\\\YandexBrowser\\\\Application\\\\browser.exe",
-    localAppData ? localAppData + "\\\\Yandex\\\\YandexBrowser\\\\Application\\\\browser.exe" : ""
-  ];
-  
-  for (const p of paths) {
-    if (p && fs.existsSync(p)) return p;
-  }
-  return undefined;
-};
-
-const execPath = getBrowserPath();
-console.log("[prerender] Using browser:", execPath || "Puppeteer default");
-
-const browser = await puppeteer.launch({ 
-  ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}), 
-  headless: true,
-  executablePath: execPath,
-  args: ['--disable-extensions', '--no-sandbox', '--disable-setuid-sandbox']
-});
-const page = await browser.newPage();
-await page.setExtraHTTPHeaders({ "Accept-Language": "ru-RU,ru;q=0.9" });
-await page.setViewport({ width: 1280, height: 800 });
-
-let errors = 0;
-
-// Читаем базовый шаблон один раз, чтобы вставлять контент только в него
-const baseHtmlTemplate = await readFile(join(DIST, "spa-shell.html"), "utf8");
-
-for (const route of routes) {
-  const url = \`http://127.0.0.1:\${port}\${route}\`;
-  console.log(\`[prerender] Rendering \${route}...\`);
-
-  try {
-    await page.goto(url, { waitUntil: "networkidle2", timeout: 90000 });
-    await new Promise((r) => setTimeout(r, 800));
-
-    await page.evaluate(() => {
-      const title = document.title;
-      const desc = document.querySelector('meta[name="description"]')?.getAttribute('content') || '';
-      const route = window.location.pathname;
-      const setMeta = (property, content) => {
-        let el = document.querySelector(\`meta[property="\${property}"]\`);
-        if (el) el.setAttribute('content', content);
-      };
-      setMeta('og:title', title);
-      setMeta('og:description', desc);
-      setMeta('og:url', 'https://shift-planner.ru' + route);
-      setMeta('twitter:title', title);
-      setMeta('twitter:description', desc);
-      setMeta('twitter:url', 'https://shift-planner.ru' + route);
-    });
-
-    const rootHtml = await page.evaluate(() => {
-      const root = document.getElementById('root');
-      return root ? root.innerHTML : '';
-    });
-    
-    // Вставляем отрендеренный HTML строго в #root базового шаблона
-    let finalHtml = baseHtmlTemplate.replace('<div id="root"></div>', \`<div id="root">\${rootHtml}</div>\`);
-    
-    finalHtml = finalHtml.replace(/http:\\/\\/127\\.0\\.0\\.1:\\d+/g, "");
-    finalHtml = finalHtml.replace(/<script[^>]*src="https:\\/\\/mc\\.yandex\\.ru\\/metrika\\/tag_phono\\.js"[^>]*><\\/script>/g, "");
-    finalHtml = finalHtml.replace(/<div class="fixed bottom-4 left-4 right-4[^>]*>[\\s\\S]*?<\\/div><\\/div><\\/div>/g, "");
-
-    const targetDir = route === "/" ? DIST : join(DIST, route);
-    await mkdir(targetDir, { recursive: true });
-    await writeFile(join(targetDir, "index.html"), finalHtml, "utf8");
-    console.log(\`[prerender]   ✓ saved: \${route}/index.html\`);
-  } catch (e) {
-    console.warn(\`[prerender]   ↺ retry \${route} (\${e.message})\`);
-    try {
-      await page.goto(url, { waitUntil: "networkidle2", timeout: 120000 });
-      await new Promise((r) => setTimeout(r, 800));
-
-      const rootHtml = await page.evaluate(() => {
-        const root = document.getElementById('root');
-        return root ? root.innerHTML : '';
-      });
-      
-      let finalHtml = baseHtmlTemplate.replace('<div id="root"></div>', \`<div id="root">\${rootHtml}</div>\`);
-      
-      finalHtml = finalHtml.replace(/http:\\/\\/127\\.0\\.0\\.1:\\d+/g, "");
-      finalHtml = finalHtml.replace(/<script[^>]*src="https:\\/\\/mc\\.yandex\\.ru\\/metrika\\/tag_phono\\.js"[^>]*><\\/script>/g, "");
-      finalHtml = finalHtml.replace(/<div class="fixed bottom-4 left-4 right-4[^>]*>[\\s\\S]*?<\\/div><\\/div><\\/div>/g, "");
-
-      const targetDir = route === "/" ? DIST : join(DIST, route);
-      await mkdir(targetDir, { recursive: true });
-      await writeFile(join(targetDir, "index.html"), finalHtml, "utf8");
-      console.log(\`[prerender]   ✓ saved on retry: \${route}/index.html\`);
-    } catch (e2) {
-      console.error(\`[prerender]   ✗ error on \${route}:\`, e2.message);
-      errors++;
+    # Кэширование статики
+    location ~* \\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2)$ {
+        expires 30d;
+        add_header Cache-Control "public, no-transform";
     }
+}`;
+
+const possiblePaths = [
+  path.resolve(process.cwd(), 'frontend/nginx.conf'),
+  path.resolve(process.cwd(), 'nginx.conf')
+];
+
+let found = false;
+for (const p of possiblePaths) {
+  if (fs.existsSync(p)) {
+    fs.writeFileSync(p, nginxConf, 'utf8');
+    console.log(`✓ ${path.basename(p)} — обновлен (добавлен роутинг для /demo)`);
+    found = true;
   }
 }
 
-await browser.close();
-server.close();
-
-if (errors > 0) {
-  console.warn(\`\\n[prerender] Completed with \${errors} error(s). Проверьте логи.\`);
-  process.exit(0);
+if (!found) {
+  console.log('✗ Файлы nginx.conf не найдены. Создайте frontend/nginx.conf вручную.');
 }
 
-console.log("\\n[prerender] ✅ Complete. All routes saved.");
-`;
-
-if (fs.existsSync(targetPath)) {
-  fs.writeFileSync(targetPath, newContent, "utf8");
-  console.log("✓ frontend/scripts/prerender.mjs — полностью перезаписан.");
-} else {
-  console.error("✗ Файл frontend/scripts/prerender.mjs не найден.");
-}
-
-console.log("\n✅ Правка применена успешно. Теперь запусти билд заново: npm run build");
+console.log("\\n✅ Правка применена. Обязательно пересобери фронтенд и перезапусти Docker!");
