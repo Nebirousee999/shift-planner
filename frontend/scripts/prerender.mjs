@@ -146,8 +146,10 @@ for (const route of routes) {
   console.log(`[prerender] Rendering ${route}...`);
 
   try {
-    await page.goto(url, { waitUntil: "networkidle2", timeout: 90000 });
-    await new Promise((r) => setTimeout(r, 800));
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
+    try {
+      await page.waitForFunction(() => (document.getElementById('root')?.children.length ?? 0) > 0, { timeout: 15000 });
+    } catch { console.warn(`[prerender] ${route}: root не наполнился за 15 с`); }
 
     await page.evaluate(() => {
       const title = document.title;
@@ -199,8 +201,10 @@ for (const route of routes) {
   } catch (e) {
     console.warn(`[prerender]   ↺ retry ${route} (${e.message})`);
     try {
-      await page.goto(url, { waitUntil: "networkidle2", timeout: 120000 });
-      await new Promise((r) => setTimeout(r, 800));
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
+      try {
+        await page.waitForFunction(() => (document.getElementById('root')?.children.length ?? 0) > 0, { timeout: 30000 });
+      } catch { console.warn(`[prerender] ${route}: root не наполнился за 30 с (retry)`); }
 
       // Убираем баннеры и чат из DOM ДО извлечения HTML
       await page.evaluate(() => {
