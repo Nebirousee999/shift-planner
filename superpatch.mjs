@@ -13,27 +13,35 @@ const content = `server {
     root /usr/share/nginx/html;
     index index.html;
 
-    # SPA-маршруты (демо) отдают чистый каркас без лендинга
+    # SPA-маршруты — чистый каркас без лендинга
     location /demo {
         try_files $uri $uri/ /spa-shell.html;
-    }
-
-    # Для остальных страниц:
-    # - если есть файл/папка (/, /blog, /grafik-2-2/) — отдаем предрендеренный index.html
-    # - если нет (/calc, /login, /dashboard) — падаем в spa-shell.html для React
-    location / {
-        try_files $uri $uri/ /spa-shell.html;
-        # Запрещаем браузеру кэшировать HTML, чтобы обновления подхватывались сразу
         add_header Cache-Control "no-cache";
     }
 
-    # JS/CSS с хэшами в имени — кэшируем навсегда
-    location /assets/ {
+    # Файлы/папки есть (/, /blog, /blog/...) — пререндеренный HTML.
+    # Нет (/calc, /login, ...) — фолбэк на каркас.
+    location / {
+        try_files $uri $uri/ /spa-shell.html;
+        add_header Cache-Control "no-cache";
+    }
+
+    # Ассеты с хэшем в имени — кэш на год; ^~ обходит регексп ниже
+    location ^~ /assets/ {
         add_header Cache-Control "public, max-age=31536000, immutable";
     }
 
-    # Кэширование статики (картинки, шрифты и т.д.)
-    location ~* \\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2)$ {
+    # Сервис-воркер и его загрузчик — никогда не кэшируем,
+    # иначе обновления приложения будут застревать у посетителей
+    location = /sw.js {
+        add_header Cache-Control "no-cache";
+    }
+    location = /registerSW.js {
+        add_header Cache-Control "no-cache";
+    }
+
+    # Прочая статика без хэшей — мягкий кэш
+    location ~* \\.(png|jpg|jpeg|gif|svg|ico|woff|woff2)$ {
         expires 30d;
         add_header Cache-Control "public, no-transform";
     }
@@ -42,4 +50,4 @@ const content = `server {
 
 fs.writeFileSync(filePath, content, 'utf8');
 console.log(`💾 Файл полностью обновлен: ${filePath}`);
-console.log('🎉 Nginx настроен: spa-shell для SPA-маршрутов и кэширование без застревания.');
+console.log('🎉 Nginx настроен с учетом ^~ для ассетов и no-cache для Service Worker!');
