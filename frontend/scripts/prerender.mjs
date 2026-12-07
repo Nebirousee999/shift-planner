@@ -80,7 +80,6 @@ const port = server.address().port;
 console.log(`[prerender] Static server: http://127.0.0.1:${port}`);
 
 // Сохраняем чистую SPA-заглушку ДО перезаписи index.html лендингом.
-// Она станет fallback'ом nginx для всех SPA-маршрутов (/demo/*, /app/* и т.д.)
 try {
   await copyFile(join(DIST, "index.html"), join(DIST, "spa-shell.html"));
   console.log("[prerender] SPA shell saved: dist/spa-shell.html");
@@ -88,7 +87,7 @@ try {
   console.warn("[prerender] Не удалось сохранить spa-shell.html:", e.message);
 }
 
-// ─── 3. Puppeteer: рендерим каждый маршрут ───
+// ─── 3. Puppeteer ───
 const getBrowserPath = () => {
   const localAppData = process.env.LOCALAPPDATA || "";
   const paths = [
@@ -120,10 +119,27 @@ const page = await browser.newPage();
 await page.setExtraHTTPHeaders({ "Accept-Language": "ru-RU,ru;q=0.9" });
 await page.setViewport({ width: 1280, height: 800 });
 
+// ─── Слушатели ошибок ───
+page.on('pageerror', (e) => console.error(`[prerender] pageerror:`, e.message));
+page.on('console', (m) => {
+  if (m.type() === 'error') console.error(`[prerender] console.error:`, m.text());
+});
+
 let errors = 0;
 
-// Читаем базовый шаблон один раз, чтобы вставлять контент только в него
 const baseHtmlTemplate = await readFile(join(DIST, "spa-shell.html"), "utf8");
+
+function injectIntoRoot(template, html) {
+  const open = template.indexOf('<div id="root">');
+  if (open === -1) throw new Error('[prerender] В шаблоне нет <div id="root">');
+  const at = template.indexOf('>', open) + 1;
+  return template.slice(0, at) + html + template.slice(at);
+}
+
+const showRoot = (s, route, label) => {
+  const i = s.indexOf('<div id="root">');
+  console.log(`[prerender] ${route} [${label}]: len=${s.length}, root: ${JSON.stringify(s.slice(i, i + 60))}`);
+};
 
 for (const route of routes) {
   const url = `http://127.0.0.1:${port}${route}`;
@@ -149,17 +165,32 @@ for (const route of routes) {
       setMeta('twitter:url', 'https://shift-planner.ru' + route);
     });
 
+    // Убираем баннеры и чат из DOM ДО извлечения HTML
+    await page.evaluate(() => {
+      document.querySelectorAll('.fixed.bottom-4, .fixed.bottom-6').forEach(el => el.remove());
+    });
+
     const rootHtml = await page.evaluate(() => {
       const root = document.getElementById('root');
       return root ? root.innerHTML : '';
     });
     
-    // Вставляем отрендеренный HTML строго в #root базового шаблона
-    let finalHtml = baseHtmlTemplate.replace('<div id="root"></div>', `<div id="root">${rootHtml}</div>`);
-    
+    console.log(`[prerender] ${route}: rootHtml len=${rootHtml.length}, head=${JSON.stringify(rootHtml.slice(0, 80))}`);
+    if (!rootHtml) throw new Error(`[prerender] ${route}: rootHtml пустой — React не смонтировался`);
+
+    let finalHtml = injectIntoRoot(baseHtmlTemplate, rootHtml);
+    showRoot(finalHtml, route, "после вставки");
+
+    // Осталась только чистка http://127.0.0.1 и метрики-phono
     finalHtml = finalHtml.replace(/http:\/\/127\.0\.0\.1:\d+/g, "");
     finalHtml = finalHtml.replace(/<script[^>]*src="https:\/\/mc\.yandex\.ru\/metrika\/tag_phono\.js"[^>]*><\/script>/g, "");
-    finalHtml = finalHtml.replace(/<div class="fixed bottom-4 left-4 right-4[^>]*>[\s\S]*?<\/div><\/div><\/div>/g, "");
+    
+    showRoot(finalHtml, route, "после чисток");
+
+    const ri = finalHtml.indexOf('<div id="root">');
+    if (finalHtml.slice(ri, ri + 21) === '<div id="root"></div>') {
+      throw new Error(`[prerender] ${route}: root пуст после всех чисток — битый файл не сохраняю`);
+    }
 
     const targetDir = route === "/" ? DIST : join(DIST, route);
     await mkdir(targetDir, { recursive: true });
@@ -171,16 +202,31 @@ for (const route of routes) {
       await page.goto(url, { waitUntil: "networkidle2", timeout: 120000 });
       await new Promise((r) => setTimeout(r, 800));
 
+      // Убираем баннеры и чат из DOM ДО извлечения HTML
+      await page.evaluate(() => {
+        document.querySelectorAll('.fixed.bottom-4, .fixed.bottom-6').forEach(el => el.remove());
+      });
+
       const rootHtml = await page.evaluate(() => {
         const root = document.getElementById('root');
         return root ? root.innerHTML : '';
       });
       
-      let finalHtml = baseHtmlTemplate.replace('<div id="root"></div>', `<div id="root">${rootHtml}</div>`);
-      
+      console.log(`[prerender] ${route}: rootHtml len=${rootHtml.length}, head=${JSON.stringify(rootHtml.slice(0, 80))}`);
+      if (!rootHtml) throw new Error(`[prerender] ${route}: rootHtml пустой на retry — React не смонтировался`);
+
+      let finalHtml = injectIntoRoot(baseHtmlTemplate, rootHtml);
+      showRoot(finalHtml, route, "после вставки (retry)");
+
       finalHtml = finalHtml.replace(/http:\/\/127\.0\.0\.1:\d+/g, "");
       finalHtml = finalHtml.replace(/<script[^>]*src="https:\/\/mc\.yandex\.ru\/metrika\/tag_phono\.js"[^>]*><\/script>/g, "");
-      finalHtml = finalHtml.replace(/<div class="fixed bottom-4 left-4 right-4[^>]*>[\s\S]*?<\/div><\/div><\/div>/g, "");
+
+      showRoot(finalHtml, route, "после чисток (retry)");
+
+      const ri = finalHtml.indexOf('<div id="root">');
+      if (finalHtml.slice(ri, ri + 21) === '<div id="root"></div>') {
+        throw new Error(`[prerender] ${route}: root пуст после всех чисток на retry — битый файл не сохраняю`);
+      }
 
       const targetDir = route === "/" ? DIST : join(DIST, route);
       await mkdir(targetDir, { recursive: true });
@@ -198,7 +244,7 @@ server.close();
 
 if (errors > 0) {
   console.warn(`\n[prerender] Completed with ${errors} error(s). Проверьте логи.`);
-  process.exit(0);
+  process.exit(1);
 }
 
 console.log("\n[prerender] ✅ Complete. All routes saved.");
