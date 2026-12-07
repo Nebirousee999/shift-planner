@@ -5,54 +5,41 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const filePath = path.join(__dirname, 'frontend/scripts/prerender.mjs');
+const filePath = path.join(__dirname, 'frontend/nginx.conf');
 
-if (!fs.existsSync(filePath)) {
-  console.error(`❌ Файл не найден: ${filePath}`);
-  process.exit(1);
+const content = `server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # SPA-маршруты (демо) отдают чистый каркас без лендинга
+    location /demo {
+        try_files $uri $uri/ /spa-shell.html;
+    }
+
+    # Для остальных страниц:
+    # - если есть файл/папка (/, /blog, /grafik-2-2/) — отдаем предрендеренный index.html
+    # - если нет (/calc, /login, /dashboard) — падаем в spa-shell.html для React
+    location / {
+        try_files $uri $uri/ /spa-shell.html;
+        # Запрещаем браузеру кэшировать HTML, чтобы обновления подхватывались сразу
+        add_header Cache-Control "no-cache";
+    }
+
+    # JS/CSS с хэшами в имени — кэшируем навсегда
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    # Кэширование статики (картинки, шрифты и т.д.)
+    location ~* \\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2)$ {
+        expires 30d;
+        add_header Cache-Control "public, no-transform";
+    }
 }
+`;
 
-let content = fs.readFileSync(filePath, 'utf8');
-let modified = false;
-
-// ─── 1. Основной путь ───
-const searchMain = `await page.goto(url, { waitUntil: "networkidle2", timeout: 90000 });
-    await new Promise((r) => setTimeout(r, 800));`;
-
-const replaceMain = `await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-    try {
-      await page.waitForFunction(() => (document.getElementById('root')?.children.length ?? 0) > 0, { timeout: 15000 });
-    } catch { console.warn(\`[prerender] \${route}: root не наполнился за 15 с\`); }`;
-
-if (content.includes(searchMain)) {
-  content = content.replace(searchMain, replaceMain);
-  modified = true;
-  console.log('✅ Основной путь: заменено на waitForFunction (15 с)');
-} else {
-  console.warn('⚠️ Не найден блок ожидания в основном пути.');
-}
-
-// ─── 2. Retry путь ───
-const searchRetry = `await page.goto(url, { waitUntil: "networkidle2", timeout: 120000 });
-      await new Promise((r) => setTimeout(r, 800));`;
-
-const replaceRetry = `await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-      try {
-        await page.waitForFunction(() => (document.getElementById('root')?.children.length ?? 0) > 0, { timeout: 30000 });
-      } catch { console.warn(\`[prerender] \${route}: root не наполнился за 30 с (retry)\`); }`;
-
-if (content.includes(searchRetry)) {
-  content = content.replace(searchRetry, replaceRetry);
-  modified = true;
-  console.log('✅ Retry путь: заменено на waitForFunction (30 с)');
-} else {
-  console.warn('⚠️ Не найден блок ожидания в retry пути.');
-}
-
-if (modified) {
-  fs.writeFileSync(filePath, content, 'utf8');
-  console.log(`💾 Файл сохранен: ${filePath}`);
-  console.log('🎉 Оба блока ожидания заменены на waitForFunction с проверкой children.length.');
-} else {
-  console.log('⏩ Изменения не применены. Возможно, файл уже обновлен.');
-}
+fs.writeFileSync(filePath, content, 'utf8');
+console.log(`💾 Файл полностью обновлен: ${filePath}`);
+console.log('🎉 Nginx настроен: spa-shell для SPA-маршрутов и кэширование без застревания.');
