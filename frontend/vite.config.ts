@@ -5,7 +5,6 @@ import path from "path";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 
-
 // Плагин для отдачи статических SEO-страниц в dev-режиме
 const serveStaticSeoPages = () => ({
   name: 'serve-static-seo-pages',
@@ -24,7 +23,7 @@ const serveStaticSeoPages = () => ({
 });
 
 export default defineConfig({
-  envDir: "..", // 🔥 Позволяет Vite читать корневой .env файл
+  envDir: "..", // Позволяет Vite читать корневой .env файл
   plugins: [
     react(),
     serveStaticSeoPages(),
@@ -50,8 +49,30 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
-        navigateFallbackDenylist: [/^\/api/, /^\/grafik-/],
+        // Для SPA-навигаций офлайн-режима используем корневой index.html,
+        // но НЕ перехватываем маршруты приложения и API
+        navigateFallback: "index.html",
+        navigateFallbackDenylist: [
+          /^\/demo/,      // демо-дашборд и все его подмаршруты
+          /^\/api/,       // бэкенд
+          /^\/login/,
+          /^\/app/,
+          /^\/auth/,      // auth-чанки и связанные маршруты
+          /^\/grafik-/,   // пререндеренные SEO-страницы отдаёт nginx
+        ],
+        cleanupOutdatedCaches: true, // удалять кэши прошлых деплоев
+        runtimeCaching: [
+          {
+            // навигации по HTML: сначала сеть, кэш — только если сеть недоступна
+            urlPattern: ({ request }: { request: Request }) => request.mode === "navigate",
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "html-cache",
+              networkTimeoutSeconds: 3,
+              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 },
+            },
+          },
+        ],
       },
       devOptions: { enabled: false },
     }),

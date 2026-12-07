@@ -15,7 +15,7 @@ const DIST = join(ROOT, "dist");
 
 // ─── 1. Извлекаем слаги статей из blogData.ts ───
 const blogDataSrc = await readFile(join(ROOT, "src", "data", "blogData.ts"), "utf8");
-const slugs = [...blogDataSrc.matchAll(/slug:s*["']([^"']+)["']/g)].map(m => m[1]);
+const slugs = [...blogDataSrc.matchAll(/slug:\s*["']([^"']+)["']/g)].map(m => m[1]);
 const routes = ["/", "/blog", ...slugs.map(s => `/blog/${s}`)];
 console.log(`
 [prerender] Routes to prerender: ${routes.length}`);
