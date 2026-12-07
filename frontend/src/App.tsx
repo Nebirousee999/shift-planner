@@ -72,7 +72,9 @@ function ProtectedRoute({
 
 function InfoRoute() {
   const { token, hydrated } = useAuth();
-  if (!hydrated) return null;
+  if (!hydrated) {
+    return <div className="min-h-screen flex items-center justify-center text-slate-500">Загрузка...</div>;
+  }
   const isGuest = localStorage.getItem("isGuest") === "true";
   if (token && isGuest) return <LandingPage />;
   return <Navigate to="/" replace />;
@@ -80,7 +82,9 @@ function InfoRoute() {
 
 function CalcRoute() {
   const { token, hydrated } = useAuth();
-  if (!hydrated) return null;
+  if (!hydrated) {
+    return <div className="min-h-screen flex items-center justify-center text-slate-500">Загрузка...</div>;
+  }
   const isGuest = localStorage.getItem("isGuest") === "true";
   // После регистрации с /calc ведём на /weeks, а не на главную,
   // иначе <Navigate to="/" /> перебивает navigate("/weeks") из CalculatorPage.
@@ -90,7 +94,9 @@ function CalcRoute() {
 
 function LoginRoute() {
   const { token, hydrated } = useAuth();
-  if (!hydrated) return null;
+  if (!hydrated) {
+    return <div className="min-h-screen flex items-center justify-center text-slate-500">Загрузка...</div>;
+  }
   const isGuest = localStorage.getItem("isGuest") === "true";
   if (token && !isGuest) return <Navigate to="/dashboard" replace />;
   return <LoginPage />;
@@ -121,7 +127,9 @@ export default function App() {
     }
   }, [hydrated, token]);
 
-  if (!hydrated) return null;
+  if (!hydrated) {
+    return <div className="min-h-screen flex items-center justify-center text-slate-500">Загрузка...</div>;
+  }
 
   return (
     <BrowserRouter>
