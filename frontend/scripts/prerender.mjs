@@ -42,33 +42,26 @@ const server = createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent((req.url || "/").split("?")[0]);
     let filePath = join(DIST, pathname);
-    let isFile = false;
 
-    try {
-      const s = await stat(filePath);
-      if (s.isDirectory()) filePath = join(filePath, "index.html");
-      isFile = true;
-    } catch {
-      if (!extname(pathname)) {
-        filePath = join(DIST, "index.html");
-        isFile = true;
-      }
+    const isDir = await stat(filePath).then(s => s.isDirectory()).catch(() => false);
+    if (isDir) filePath = join(filePath, "index.html");
+
+    const exists = await stat(filePath).then(() => true).catch(() => false);
+    let content;
+    if (exists) {
+      content = await readFile(filePath);
+    } else if (!extname(pathname)) {
+      content = await readFile(join(DIST, "index.html")); // SPA-каркас для маршрутов без файла
+    } else {
+      res.writeHead(404); res.end("Not found"); return;
     }
 
-    if (!isFile) {
-      res.writeHead(404);
-      res.end("Not found");
-      return;
-    }
-
-    const content = await readFile(filePath);
     const ext = extname(filePath).toLowerCase();
     res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
     res.end(content);
   } catch (e) {
     console.error("[prerender] Server error:", e);
-    res.writeHead(500);
-    res.end("Internal error");
+    res.writeHead(500); res.end("Internal error");
   }
 });
 
@@ -148,8 +141,14 @@ for (const route of routes) {
   try {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
     try {
-      await page.waitForFunction(() => (document.getElementById('root')?.children.length ?? 0) > 0, { timeout: 15000 });
-    } catch { console.warn(`[prerender] ${route}: root не наполнился за 15 с`); }
+      await page.waitForFunction(
+        () => (document.getElementById('root')?.innerHTML.length ?? 0) > 500,
+        { timeout: 20000 }
+      );
+    } catch {
+      console.warn(`[prerender] ${route}: контент не наполнился за 20 с`);
+    }
+    await new Promise((r) => setTimeout(r, 800));
 
     await page.evaluate(() => {
       const title = document.title;
@@ -179,6 +178,7 @@ for (const route of routes) {
     
     console.log(`[prerender] ${route}: rootHtml len=${rootHtml.length}, head=${JSON.stringify(rootHtml.slice(0, 80))}`);
     if (!rootHtml) throw new Error(`[prerender] ${route}: rootHtml пустой — React не смонтировался`);
+    if (rootHtml.length < 300) throw new Error(`[prerender] ${route}: в root только заглушка (${rootHtml.length} байт) — не сохраняю`);
 
     let finalHtml = injectIntoRoot(baseHtmlTemplate, rootHtml);
     showRoot(finalHtml, route, "после вставки");
@@ -203,8 +203,14 @@ for (const route of routes) {
     try {
       await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
       try {
-        await page.waitForFunction(() => (document.getElementById('root')?.children.length ?? 0) > 0, { timeout: 30000 });
-      } catch { console.warn(`[prerender] ${route}: root не наполнился за 30 с (retry)`); }
+        await page.waitForFunction(
+          () => (document.getElementById('root')?.innerHTML.length ?? 0) > 500,
+          { timeout: 30000 }
+        );
+      } catch {
+        console.warn(`[prerender] ${route}: контент не наполнился за 30 с (retry)`);
+      }
+      await new Promise((r) => setTimeout(r, 800));
 
       // Убираем баннеры и чат из DOM ДО извлечения HTML
       await page.evaluate(() => {
@@ -218,6 +224,7 @@ for (const route of routes) {
       
       console.log(`[prerender] ${route}: rootHtml len=${rootHtml.length}, head=${JSON.stringify(rootHtml.slice(0, 80))}`);
       if (!rootHtml) throw new Error(`[prerender] ${route}: rootHtml пустой на retry — React не смонтировался`);
+      if (rootHtml.length < 300) throw new Error(`[prerender] ${route}: в root только заглушка на retry (${rootHtml.length} байт) — не сохраняю`);
 
       let finalHtml = injectIntoRoot(baseHtmlTemplate, rootHtml);
       showRoot(finalHtml, route, "после вставки (retry)");
