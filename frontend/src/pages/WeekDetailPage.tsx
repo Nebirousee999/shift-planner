@@ -1436,7 +1436,7 @@ export default function WeekDetailPage() {
                             ? "flex-1 min-w-[140px] text-[11px] p-1.5"
                             : "text-xs p-2"
                         } ${hasPending ? "ring-2 ring-amber-300/60" : ""} ${
-                          activeTimeOff ? "ring-2 ring-amber-400/70" : ""
+                          activeTimeOff ? "ring-2 ring-amber-500 shadow-md" : ""
                         } ${
                           canEdit && !hasPending && !activeTimeOff
                             ? "cursor-pointer active:cursor-grabbing hover:ring-2 hover:ring-offset-1 hover:ring-brand-300"
@@ -1494,7 +1494,7 @@ export default function WeekDetailPage() {
 
                         {/* Кнопки принятия/отклонения прямо на карточке */}
                         {hasPending && (
-                          <div className="mt-2 p-2 bg-white rounded border border-amber-300 shadow-sm animate-fade-in" onClick={(e) => e.stopPropagation()}>
+                          <div className="mt-2 p-2 bg-amber-50 rounded border border-amber-300 shadow-md animate-fade-in" onClick={(e) => e.stopPropagation()}>
                             <div className="text-[11px] font-semibold text-amber-800 mb-1.5 flex items-center gap-1">
                               <CalendarDays className="w-3.5 h-3.5" /> Запрос на изменение
                             </div>

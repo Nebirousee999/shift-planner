@@ -501,19 +501,52 @@ export const guestAdapter: AxiosAdapter = async (config: InternalAxiosRequestCon
     if (localStorage.getItem("guest_timeoff_approved") === "true") {
       data = [];
     } else {
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      const dateStr = tomorrow.toISOString().slice(0, 10);
-      const shift = (db.weeks || []).flatMap((w: any) => w.shifts || []).find((s: any) =>
-        s.userId === "gu4" && String(s.shiftDate).slice(0, 10) === dateStr
-      ) || { id: "gshift-1", shiftDate: dateStr, startTime: "10:00", endTime: "22:00" };
+      const todayStr = new Date().toISOString().slice(0, 10);
+      
+      // 1. Ищем любую будущую смену Елены
+      let shift = (db.weeks || []).flatMap((w: any) => w.shifts || []).find((s: any) =>
+        s.userId === "gu4" && String(s.shiftDate).slice(0, 10) > todayStr
+      );
+
+      // 2. Если будущей смены нет — создаем её динамически на завтра
+      if (!shift) {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        const tomorrowStr = tomorrow.toISOString().slice(0, 10);
+        
+        shift = {
+          id: "gshift-timeoff-demo",
+          userId: "gu4",
+          shiftDate: tomorrowStr,
+          startTime: "10:00",
+          endTime: "22:00",
+          templateId: "gt4",
+          status: "SCHEDULED"
+        };
+
+        // Добавляем смену в базу, чтобы она отобразилась в календаре
+        if (db.weeks && db.weeks.length > 0) {
+          const targetWeek = db.weeks.find((w: any) => {
+            const start = new Date(w.weekStartDate + "T00:00:00Z");
+            const end = new Date(start);
+            end.setUTCDate(end.getUTCDate() + 6);
+            return tomorrowStr >= w.weekStartDate && tomorrowStr <= end.toISOString().slice(0, 10);
+          }) || db.weeks[0];
+          
+          if (targetWeek) {
+            if (!targetWeek.shifts) targetWeek.shifts = [];
+            targetWeek.shifts.push(shift);
+            saveDb(db);
+          }
+        }
+      }
 
       data = [
         {
           id: "to-demo-1",
           userId: "gu4",
           shiftId: shift.id,
-          date: dateStr,
+          date: String(shift.shiftDate).slice(0, 10),
           status: "PENDING",
           userName: "Елена Козлова",
           userColor: "#f59e0b",

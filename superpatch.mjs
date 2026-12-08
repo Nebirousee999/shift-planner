@@ -1,5 +1,5 @@
 // superpatch.mjs
-// Правка: Прокрутка и подсветка панели NavBar при повторном клике на Excel в демо.
+// Правка: Визуальное выделение смены с отгулом (точечная замена классов).
 
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { resolve } from "path";
@@ -37,73 +37,16 @@ function patchFile(relPath, replacements) {
   console.log(`✓ ${relPath} — применено замен: ${applied}`);
 }
 
-// ─── 1. ФРОНТЕНД: TeamPage.tsx ─────────────────────────────
-patchFile("frontend/src/pages/TeamPage.tsx", [
-  // Перехватываем клик по label, чтобы не открывать проводник в демо
+patchFile("frontend/src/pages/WeekDetailPage.tsx", [
+  // 1. Усиливаем рамку смены (меняем только имя класса)
   [
-    `              <label className="inline-flex items-center gap-1.5 text-xs bg-white border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
-                {batchFile ? "Заменить файл" : "Загрузить Excel"}
-                <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onUploadExcel} className="hidden" />
-              </label>`,
-    `              <label 
-                onClick={(e) => {
-                  if (isDemo) {
-                    e.preventDefault();
-                    window.dispatchEvent(new Event("show-guest-login"));
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 text-xs bg-white border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                {batchFile ? "Заменить файл" : "Загрузить Excel"}
-                <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onUploadExcel} className="hidden" />
-              </label>`
-  ]
-]);
-
-// ─── 2. ФРОНТЕНД: NavBar.tsx ───────────────────────────────
-patchFile("frontend/src/components/NavBar.tsx", [
-  // 1. Добавляем стейт для подсветки
-  [
-    `  const [resetting, setResetting] = useState(false);
-  const emailInputRef = useRef<HTMLInputElement>(null);`,
-    `  const [resetting, setResetting] = useState(false);
-  const [highlightPanel, setHighlightPanel] = useState(false);
-  const emailInputRef = useRef<HTMLInputElement>(null);`
+    'ring-2 ring-amber-400/70',
+    'ring-2 ring-amber-500 shadow-md'
   ],
-
-  // 2. Обновляем слушатель события
+  // 2. Делаем внутреннюю плашку отгула более заметной
   [
-    `  useEffect(() => {
-    const openGuestLogin = () => focusEmailInput();
-    window.addEventListener("show-guest-login", openGuestLogin);
-    return () => window.removeEventListener("show-guest-login", openGuestLogin);
-  }, []);`,
-    `  useEffect(() => {
-    const openGuestLogin = () => {
-      if (showEmailInput) {
-        // Панель уже открыта — скроллим наверх и мигаем
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        setHighlightPanel(true);
-        setTimeout(() => setHighlightPanel(false), 2000);
-      } else {
-        focusEmailInput();
-      }
-    };
-    window.addEventListener("show-guest-login", openGuestLogin);
-    return () => window.removeEventListener("show-guest-login", openGuestLogin);
-  }, [showEmailInput]);`
-  ],
-
-  // 3. Применяем класс подсветки к баннеру
-  [
-    `  const guestBanner = isGuest && !emailAttached && (
-    <div className="bg-amber-50 border-b border-amber-200 w-full shadow-sm">`,
-    `  const guestBanner = isGuest && !emailAttached && (
-    <div className={\`bg-amber-50 border-b border-amber-200 w-full shadow-sm transition-all duration-300 \${
-      highlightPanel ? "ring-4 ring-amber-400 ring-inset animate-pulse" : ""
-    }\`}>`
+    'className="mt-2 p-2 bg-white rounded border border-amber-300 shadow-sm animate-fade-in"',
+    'className="mt-2 p-2 bg-amber-50 rounded border border-amber-300 shadow-md animate-fade-in"'
   ]
 ]);
 
