@@ -1,5 +1,5 @@
 // superpatch.mjs
-// Правка: Визуальное выделение смены с отгулом (точечная замена классов).
+// Правка: Уменьшение высоты поля и кнопки в модалке, возврат иконки влево.
 
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { resolve } from "path";
@@ -37,16 +37,50 @@ function patchFile(relPath, replacements) {
   console.log(`✓ ${relPath} — применено замен: ${applied}`);
 }
 
-patchFile("frontend/src/pages/WeekDetailPage.tsx", [
-  // 1. Усиливаем рамку смены (меняем только имя класса)
+patchFile("frontend/src/pages/CalculatorPage.tsx", [
   [
-    'ring-2 ring-amber-400/70',
-    'ring-2 ring-amber-500 shadow-md'
-  ],
-  // 2. Делаем внутреннюю плашку отгула более заметной
-  [
-    'className="mt-2 p-2 bg-white rounded border border-amber-300 shadow-sm animate-fade-in"',
-    'className="mt-2 p-2 bg-amber-50 rounded border border-amber-300 shadow-md animate-fade-in"'
+    `            <div className="flex flex-col sm:flex-row gap-2 w-full mb-4 animate-fade-in items-stretch">
+              <input 
+                type="email" 
+                value={modalEmail} 
+                onChange={(e) => setModalEmail(e.target.value)} 
+                placeholder="Ваш email" 
+                className="!py-3 !px-4 !w-full !text-sm flex-[2]" 
+              />
+              <button 
+                onClick={async () => {
+                  trackOnce("calc_modal_save_click");
+                  const ok = await performSave(modalEmail);
+                  if (ok) setShowSaveModal(false);
+                }}
+                disabled={loading || !modalEmail} 
+                className="bg-emerald-600 text-white px-3 py-2 rounded-xl font-bold hover:bg-emerald-700 shadow-sm transition-all flex flex-col items-center justify-center gap-1 disabled:opacity-50 text-center leading-tight flex-1"
+              >
+                {loading ? <Loader2 className="w-5 h-5 animate-spin mb-1" /> : <Mail className="w-5 h-5 mb-1" />}
+                <span className="text-xs">{loading ? "Сохранение..." : "Сохранить в аккаунте"}</span>
+              </button>
+            </div>`,
+    `            <div className="flex flex-col sm:flex-row gap-2 w-full mb-4 animate-fade-in items-stretch">
+              <input 
+                type="email" 
+                value={modalEmail} 
+                onChange={(e) => setModalEmail(e.target.value)} 
+                placeholder="Ваш email" 
+                className="!py-1.5 !px-3 !w-full !text-sm flex-[2] border border-slate-200 rounded-xl outline-none focus:border-emerald-500" 
+              />
+              <button 
+                onClick={async () => {
+                  trackOnce("calc_modal_save_click");
+                  const ok = await performSave(modalEmail);
+                  if (ok) setShowSaveModal(false);
+                }}
+                disabled={loading || !modalEmail} 
+                className="bg-emerald-600 text-white px-2 py-1.5 rounded-xl font-bold hover:bg-emerald-700 shadow-sm transition-all flex flex-row items-center justify-center gap-1.5 disabled:opacity-50 text-center leading-tight flex-1"
+              >
+                {loading ? <Loader2 className="w-4 h-4 shrink-0 animate-spin" /> : <Mail className="w-4 h-4 shrink-0" />}
+                <span className="text-xs">{loading ? "Сохранение..." : "Сохранить в аккаунте"}</span>
+              </button>
+            </div>`
   ]
 ]);
 

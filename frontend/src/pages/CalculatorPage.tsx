@@ -1513,13 +1513,13 @@ export default function CalculatorPage() {
             <p className="text-slate-600 mb-4 text-sm">
               Файл скачан. Если хотите сохранить расписание на сайте, то привяжите свою почту.
             </p>
-            <div className="flex flex-col sm:flex-row gap-2 w-full mb-4 animate-fade-in">
+            <div className="flex flex-col sm:flex-row gap-2 w-full mb-4 animate-fade-in items-stretch">
               <input 
                 type="email" 
                 value={modalEmail} 
                 onChange={(e) => setModalEmail(e.target.value)} 
                 placeholder="Ваш email" 
-                className="!py-3 !px-4 !w-full !text-sm" 
+                className="!py-1.5 !px-3 !w-full !text-sm flex-[2] border border-slate-200 rounded-xl outline-none focus:border-emerald-500" 
               />
               <button 
                 onClick={async () => {
@@ -1528,10 +1528,10 @@ export default function CalculatorPage() {
                   if (ok) setShowSaveModal(false);
                 }}
                 disabled={loading || !modalEmail} 
-                className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-emerald-700 shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 whitespace-nowrap"
+                className="bg-emerald-600 text-white px-2 py-1.5 rounded-xl font-bold hover:bg-emerald-700 shadow-sm transition-all flex flex-row items-center justify-center gap-1.5 disabled:opacity-50 text-center leading-tight flex-1"
               >
-                {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Mail className="w-4 h-4" />}
-                {loading ? "Сохранение..." : "Сохранить в аккаунте"}
+                {loading ? <Loader2 className="w-4 h-4 shrink-0 animate-spin" /> : <Mail className="w-4 h-4 shrink-0" />}
+                <span className="text-xs">{loading ? "Сохранение..." : "Сохранить в аккаунте"}</span>
               </button>
             </div>
             <button onClick={() => setShowSaveModal(false)} className="mt-4 text-sm text-slate-500 hover:text-slate-700 font-medium">
