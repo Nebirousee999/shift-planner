@@ -1,5 +1,5 @@
 // superpatch.mjs
-// Правка: Диагностика prerender.mjs (свежая страница, блокировка Метрики, exit 0).
+// Правка: Прокрутка и подсветка панели NavBar при повторном клике на Excel в демо.
 
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { resolve } from "path";
@@ -37,100 +37,73 @@ function patchFile(relPath, replacements) {
   console.log(`✓ ${relPath} — применено замен: ${applied}`);
 }
 
-patchFile("frontend/scripts/prerender.mjs", [
-  // 1. Меняем порядок роутов (статьи первыми)
+// ─── 1. ФРОНТЕНД: TeamPage.tsx ─────────────────────────────
+patchFile("frontend/src/pages/TeamPage.tsx", [
+  // Перехватываем клик по label, чтобы не открывать проводник в демо
   [
-    `const routes = ["/", "/blog", ...slugs.map(s => \`/blog/\${s}\`)];`,
-    `const routes = [...slugs.map((s) => \`/blog/\${s}\`), "/blog", "/"];`
+    `              <label className="inline-flex items-center gap-1.5 text-xs bg-white border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                {batchFile ? "Заменить файл" : "Загрузить Excel"}
+                <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onUploadExcel} className="hidden" />
+              </label>`,
+    `              <label 
+                onClick={(e) => {
+                  if (isDemo) {
+                    e.preventDefault();
+                    window.dispatchEvent(new Event("show-guest-login"));
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 text-xs bg-white border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                {batchFile ? "Заменить файл" : "Загрузить Excel"}
+                <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onUploadExcel} className="hidden" />
+              </label>`
+  ]
+]);
+
+// ─── 2. ФРОНТЕНД: NavBar.tsx ───────────────────────────────
+patchFile("frontend/src/components/NavBar.tsx", [
+  // 1. Добавляем стейт для подсветки
+  [
+    `  const [resetting, setResetting] = useState(false);
+  const emailInputRef = useRef<HTMLInputElement>(null);`,
+    `  const [resetting, setResetting] = useState(false);
+  const [highlightPanel, setHighlightPanel] = useState(false);
+  const emailInputRef = useRef<HTMLInputElement>(null);`
   ],
 
-  // 2. Заменяем блок создания page на функцию makePage
+  // 2. Обновляем слушатель события
   [
-    `const page = await browser.newPage();
-
-// 👇 УСИЛЕННОЕ ЛОГИРОВАНИЕ (стек ошибок + навигация)
-
-page.on('pageerror', (e) =>
-  console.error(\`[pageerror] \${e.message}\\n\${(e.stack || '').split('\\n').slice(0, 5).join('\\n')}\`)
-);
-page.on('framenavigated', (f) => console.log(\`[nav] → \${f.url()}\`));
-
-
-await page.setExtraHTTPHeaders({ "Accept-Language": "ru-RU,ru;q=0.9" });
-await page.setViewport({ width: 1280, height: 800 });
-await page.setBypassServiceWorker(true);
-
-// ─── Слушатели ошибок ───
-page.on('pageerror', (e) => console.error(\`[prerender] pageerror:\`, e.message));
-page.on('console', (m) => {
-  if (m.type() === 'error') console.error(\`[prerender] console.error:\`, m.text());
-});`,
-    `const makePage = async () => {
-  const p = await browser.newPage();
-  await p.setViewport({ width: 1280, height: 800 });
-  await p.setExtraHTTPHeaders({ "Accept-Language": "ru-RU,ru;q=0.9" });
-  try { await p.setBypassServiceWorker(true); } catch (e) {
-    console.warn("[prerender] SW bypass недоступен:", e.message);
-  }
-  await p.setRequestInterception(true);
-  p.on("request", (req) => {
-    req.url().startsWith("http://127.0.0.1:") ? req.continue() : req.abort();
-  });
-  p.on("pageerror", (e) =>
-    console.error(\`[pageerror] \${e.message}\\n\${(e.stack || "").split("\\n").slice(0, 5).join("\\n")}\`)
-  );
-  p.on("framenavigated", (f) => console.log(\`[nav] → \${f.url()}\`));
-  p.on('console', (m) => {
-    if (m.type() === 'error') console.error(\`[prerender] console.error:\`, m.text());
-  });
-  return p;
-};`
+    `  useEffect(() => {
+    const openGuestLogin = () => focusEmailInput();
+    window.addEventListener("show-guest-login", openGuestLogin);
+    return () => window.removeEventListener("show-guest-login", openGuestLogin);
+  }, []);`,
+    `  useEffect(() => {
+    const openGuestLogin = () => {
+      if (showEmailInput) {
+        // Панель уже открыта — скроллим наверх и мигаем
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        setHighlightPanel(true);
+        setTimeout(() => setHighlightPanel(false), 2000);
+      } else {
+        focusEmailInput();
+      }
+    };
+    window.addEventListener("show-guest-login", openGuestLogin);
+    return () => window.removeEventListener("show-guest-login", openGuestLogin);
+  }, [showEmailInput]);`
   ],
 
-  // 3. Внедряем создание новой страницы в цикл
+  // 3. Применяем класс подсветки к баннеру
   [
-    `for (const route of routes) {
-  const url = \`http://127.0.0.1:\${port}\${route}\`;
-  console.log(\`[prerender] Rendering \${route}...\`);
-
-  try {`,
-    `for (const route of routes) {
-  const page = await makePage();
-  const url = \`http://127.0.0.1:\${port}\${route}\`;
-  console.log(\`[prerender] Rendering \${route}...\`);
-
-  try {`
-  ],
-
-  // 4. Добавляем finally { await page.close(); } в конце цикла
-  [
-    `    } catch (e2) {
-      console.error(\`[prerender]   ✗ error on \${route}:\`, e2.message);
-      errors++;
-    }
-  }
-}`,
-    `    } catch (e2) {
-      console.error(\`[prerender]   ✗ error on \${route}:\`, e2.message);
-      errors++;
-    }
-  } finally {
-    await page.close();
-  }
-}`
-  ],
-
-  // 5. Меняем код выхода на 0, чтобы сборка не падала
-  [
-    `if (errors > 0) {
-  console.warn(\`\\n[prerender] Completed with \${errors} error(s). Проверьте логи.\`);
-  process.exit(1);
-}`,
-    `if (errors > 0) {
-  console.warn(\`\\n[prerender] Completed with \${errors} error(s). Проверьте логи.\`);
-}
-// Всегда завершаем с кодом 0, чтобы сборка не падала
-process.exit(0);`
+    `  const guestBanner = isGuest && !emailAttached && (
+    <div className="bg-amber-50 border-b border-amber-200 w-full shadow-sm">`,
+    `  const guestBanner = isGuest && !emailAttached && (
+    <div className={\`bg-amber-50 border-b border-amber-200 w-full shadow-sm transition-all duration-300 \${
+      highlightPanel ? "ring-4 ring-amber-400 ring-inset animate-pulse" : ""
+    }\`}>`
   ]
 ]);
 

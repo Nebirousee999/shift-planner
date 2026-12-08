@@ -475,6 +475,10 @@ export default function TeamPage() {
 
   // ─── Excel ───────────────────────────────────────
   const onDownloadTemplate = async () => {
+    if (isDemo) {
+      window.dispatchEvent(new Event("show-guest-login"));
+      return;
+    }
     try {
       await downloadExcelTemplate();
     } catch (e: any) {
@@ -483,6 +487,11 @@ export default function TeamPage() {
   };
 
   const onUploadExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isDemo) {
+      window.dispatchEvent(new Event("show-guest-login"));
+      e.target.value = "";
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.name.toLowerCase().endsWith(".xlsx")) {
@@ -674,7 +683,15 @@ export default function TeamPage() {
               <button type="button" onClick={onDownloadTemplate} className="inline-flex items-center gap-1.5 text-xs bg-white border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-50 transition-colors">
                 <FileSpreadsheet className="w-3.5 h-3.5" /> Скачать шаблон
               </button>
-              <label className="inline-flex items-center gap-1.5 text-xs bg-white border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer">
+              <label 
+                onClick={(e) => {
+                  if (isDemo) {
+                    e.preventDefault();
+                    window.dispatchEvent(new Event("show-guest-login"));
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 text-xs bg-white border border-slate-200 text-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+              >
                 <Upload className="w-3.5 h-3.5" />
                 {batchFile ? "Заменить файл" : "Загрузить Excel"}
                 <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={onUploadExcel} className="hidden" />

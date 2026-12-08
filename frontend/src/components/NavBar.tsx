@@ -93,6 +93,7 @@ export default function NavBar() {
   const [loginError, setLoginError] = useState(false);
   const [sentNote, setSentNote] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [highlightPanel, setHighlightPanel] = useState(false);
   const emailInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -201,6 +202,21 @@ export default function NavBar() {
       emailInputRef.current?.focus();
     }, 100);
   };
+
+  useEffect(() => {
+    const openGuestLogin = () => {
+      if (showEmailInput) {
+        // Панель уже открыта — скроллим наверх и мигаем
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        setHighlightPanel(true);
+        setTimeout(() => setHighlightPanel(false), 2000);
+      } else {
+        focusEmailInput();
+      }
+    };
+    window.addEventListener("show-guest-login", openGuestLogin);
+    return () => window.removeEventListener("show-guest-login", openGuestLogin);
+  }, [showEmailInput]);
 
   // ─── Сотрудник ──────────────────────────────────────
   // ─── Логика "занятого" email (как в WalletPage) ────────
@@ -391,7 +407,9 @@ export default function NavBar() {
   );
 
   const guestBanner = isGuest && !emailAttached && (
-    <div className="bg-amber-50 border-b border-amber-200 w-full shadow-sm">
+    <div className={`bg-amber-50 border-b border-amber-200 w-full shadow-sm transition-all duration-300 ${
+      highlightPanel ? "ring-4 ring-amber-400 ring-inset animate-pulse" : ""
+    }`}>
       <div className="max-w-7xl mx-auto px-4 py-2 flex flex-col items-center justify-center gap-2">
         <div className="text-amber-800 text-sm font-medium flex items-center gap-2 text-center">
           <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
