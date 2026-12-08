@@ -45,6 +45,7 @@ if (typeof window !== "undefined") {
   const navEntries = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
   if (navEntries.length > 0 && navEntries[0].type === "reload") {
     localStorage.removeItem("guest_shifts");
+    localStorage.removeItem("guest_deleted_shifts");
   }
 }
 
@@ -56,7 +57,9 @@ export default function WeekDetailPage() {
   const navigate = useNavigate();
   // ─── ТЕНЕВОЙ РЕЖИМ (Гость без токена) ───
   const isGuestMode = localStorage.getItem("isGuest") === "true";
-  const [guestDeletedShifts, setGuestDeletedShifts] = useState<string[]>([]);
+  const [guestDeletedShifts, setGuestDeletedShifts] = useState<string[]>(() => {
+    return JSON.parse(localStorage.getItem("guest_deleted_shifts") || "[]");
+  });
   const [guestEmail, setGuestEmail] = useState("");
   const [showGuestEmailInput, setShowGuestEmailInput] = useState(false);
   const [emailError, setEmailError] = useState(false);
@@ -681,8 +684,14 @@ export default function WeekDetailPage() {
     });
     if (!ok) return;
     if (isGuestMode) {
-      setGuestDeletedShifts([...guestDeletedShifts, shiftId]);
-      setGuestShifts(guestShifts.filter(s => s.id !== shiftId));
+      const newDeleted = guestDeletedShifts.includes(shiftId) ? guestDeletedShifts : [...guestDeletedShifts, shiftId];
+      const newShifts = guestShifts.filter(s => s.id !== shiftId);
+      
+      setGuestDeletedShifts(newDeleted);
+      setGuestShifts(newShifts);
+      localStorage.setItem("guest_shifts", JSON.stringify(newShifts));
+      localStorage.setItem("guest_deleted_shifts", JSON.stringify(newDeleted));
+      
       if (editingShift?.id === shiftId) setEditingShift(null);
       return;
     }
@@ -831,8 +840,14 @@ export default function WeekDetailPage() {
     if (String(shift.shiftDate).slice(0, 10) === newDate) return;
 
     if (isGuestMode) {
-      setGuestDeletedShifts([...guestDeletedShifts, shift.id]);
-      setGuestShifts([...guestShifts, { ...shift, id: Math.random().toString(), shiftDate: newDate }]);
+      const newShifts = guestShifts.filter(s => s.id !== shift.id);
+      newShifts.push({ ...shift, id: Math.random().toString(), shiftDate: newDate });
+      const newDeleted = guestDeletedShifts.includes(shift.id) ? guestDeletedShifts : [...guestDeletedShifts, shift.id];
+      
+      setGuestDeletedShifts(newDeleted);
+      setGuestShifts(newShifts);
+      localStorage.setItem("guest_shifts", JSON.stringify(newShifts));
+      localStorage.setItem("guest_deleted_shifts", JSON.stringify(newDeleted));
       return;
     }
 
@@ -985,8 +1000,14 @@ export default function WeekDetailPage() {
     if (isGuestMode) {
       const shift = allShifts.find(s => s.id === id);
       if (shift) {
-        setGuestDeletedShifts([...guestDeletedShifts, id]);
-        setGuestShifts([...guestShifts, { ...shift, ...patch, id: Math.random().toString() }]);
+        const newShifts = guestShifts.filter(s => s.id !== id);
+        newShifts.push({ ...shift, ...patch, id: Math.random().toString() });
+        const newDeleted = guestDeletedShifts.includes(id) ? guestDeletedShifts : [...guestDeletedShifts, id];
+        
+        setGuestDeletedShifts(newDeleted);
+        setGuestShifts(newShifts);
+        localStorage.setItem("guest_shifts", JSON.stringify(newShifts));
+        localStorage.setItem("guest_deleted_shifts", JSON.stringify(newDeleted));
       }
       return { kind: "applied", shift: patch };
     }
@@ -1932,10 +1953,6 @@ function ShiftEditModal({
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (localStorage.getItem("isGuest") === "true") {
-      alertDialog("В гостевом режиме нельзя редактировать смены.", { variant: "error" });
-      return;
-    }
     const timeCheck = validateShiftTimes(startTime, endTime);
     if (!timeCheck.ok)
       return alertDialog(timeCheck.message ?? "Неверное время", {

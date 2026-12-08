@@ -10,6 +10,8 @@ import {
   User as UserIcon,
   Building2,
   ArrowRight,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useAuth } from "../store/auth";
 import { trackEvent } from "../lib/metrika";
@@ -31,6 +33,9 @@ type RegisterForm = z.infer<typeof registerSchema>;
 
 export default function LoginPage() {
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [showPassword, setShowPassword] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
   const navigate = useNavigate();
   const { login, register: registerUser, loading, error } = useAuth();
 
@@ -52,6 +57,33 @@ export default function LoginPage() {
       }
     }
     return "/dashboard";
+  };
+
+  const handleResetPassword = async (emailToReset: string) => {
+    if (!emailToReset) {
+      alert("Сначала введите ваш Email в поле выше");
+      return;
+    }
+    setResetting(true);
+    try {
+      const base = import.meta.env.VITE_API_URL ?? "http://localhost:3001/api";
+      const res = await fetch(`${base}/auth/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: emailToReset.trim().toLowerCase() }),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.mailSent === false) {
+        alert("Не удалось отправить письмо — смотрите консоль бэкенда.");
+        return;
+      }
+      setResetSent(true);
+    } catch (e: any) {
+      console.error("❌ handleResetPassword:", e);
+      alert("Ошибка отправки пароля: " + (e?.message ?? e));
+    } finally {
+      setResetting(false);
+    }
   };
 
   const onLogin = async (data: LoginForm) => {
@@ -141,12 +173,19 @@ export default function LoginPage() {
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
                   <input
-                    type="password"
+                    type={showPassword ? "text" : "password"}
                     {...loginForm.register("password")}
-                    className="w-full !pl-10"
+                    className="w-full !pl-10 !pr-10"
                     placeholder="••••••••"
                     autoComplete="current-password"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
                 {loginForm.formState.errors.password && (
                   <p className="text-red-500 text-xs mt-1">
@@ -156,8 +195,23 @@ export default function LoginPage() {
               </div>
 
               {error && (
-                <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
-                  {error}
+                <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3 flex flex-col gap-2">
+                  <div>{typeof error === 'string' ? error : "Неверный email или пароль"}</div>
+                  
+                  {!resetSent ? (
+                    <button
+                      type="button"
+                      onClick={() => handleResetPassword(loginForm.getValues("email"))}
+                      disabled={resetting || !loginForm.getValues("email")}
+                      className="self-start text-xs font-semibold underline hover:text-red-900 disabled:opacity-50 transition-colors"
+                    >
+                      {resetting ? "Отправляем..." : "Восстановить пароль"}
+                    </button>
+                  ) : (
+                    <div className="text-xs text-emerald-700 font-medium bg-emerald-50 p-2 rounded border border-emerald-200">
+                      Новый пароль отправлен на почту!
+                    </div>
+                  )}
                 </div>
               )}
 

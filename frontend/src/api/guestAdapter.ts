@@ -4,7 +4,7 @@ import { GUEST_SEED } from "../lib/guestSeed";
 // Инициализация базы
 const initDb = () => {
   const dbStr = localStorage.getItem("guest_db");
-  let needsUpdate = !dbStr || localStorage.getItem("guest_db_version") !== "16";
+  let needsUpdate = !dbStr || localStorage.getItem("guest_db_version") !== "17";
 
   if (!needsUpdate && dbStr) {
     try {
@@ -21,7 +21,7 @@ const initDb = () => {
   }
 
   if (needsUpdate) {
-    localStorage.setItem("guest_db_version", "16");
+    localStorage.setItem("guest_db_version", "17");
     localStorage.setItem("guest_db", JSON.stringify({
       weeks: GUEST_SEED.weeks,
       users: GUEST_SEED.employees,
@@ -29,6 +29,7 @@ const initDb = () => {
       locations: GUEST_SEED.locations,
       areas: GUEST_SEED.areas,
       positions: GUEST_SEED.positions,
+      sickLeaves: buildSick(),
     }));
   }
 };
@@ -67,7 +68,11 @@ const buildSick = () => {
 // правды по решениям — localStorage["guest_vacation_decisions"].
 const applyAbsences = (db: any) => {
   const vacations = buildVacations();
-  const sick = buildSick();
+  if (!db.sickLeaves) {
+    db.sickLeaves = buildSick();
+    saveDb(db);
+  }
+  const sick = db.sickLeaves;
 
   const decisions = JSON.parse(localStorage.getItem("guest_vacation_decisions") || "{}");
   db.vacations = vacations.map((v) => ({ ...v, status: decisions[v.id] || v.status }));
@@ -157,7 +162,7 @@ export const guestAdapter: AxiosAdapter = async (config: InternalAxiosRequestCon
         user: users.find((u: any) => u.id === s.userId) || null,
         template: templates.find((t: any) => t.id === s.templateId) || null,
         status: now >= start && now <= end ? "ACTIVE" : (s.status || "SCHEDULED"),
-        latenessMinutes: s.latenessMinutes != null && now < start ? null : (s.latenessMinutes ?? null),
+        latenessMinutes: s.latenessMinutes ?? null,
       };
     };
 
@@ -197,15 +202,122 @@ export const guestAdapter: AxiosAdapter = async (config: InternalAxiosRequestCon
   }
   // === ШАБЛОНЫ СМЕН ===
   else if ((url.includes("/templates") || url.includes("/shift-templates")) && method === "get") {
-    data = db.templates;
+    data = db.templates || GUEST_SEED.templates;
+  }
+  else if ((url.includes("/templates") || url.includes("/shift-templates")) && method === "post") {
+    const payload = typeof config.data === "string" ? JSON.parse(config.data || "{}") : (config.data || {});
+    const newTemplate = { id: "gt" + Date.now(), ...payload };
+    if (!db.templates) db.templates = [];
+    db.templates.push(newTemplate);
+    saveDb(db);
+    data = newTemplate;
+  }
+  else if ((url.includes("/templates/") || url.includes("/shift-templates/")) && (method === "patch" || method === "put")) {
+    const parts = url.split("?")[0].split("/");
+    const id = parts[parts.length - 1];
+    const payload = typeof config.data === "string" ? JSON.parse(config.data || "{}") : (config.data || {});
+    if (!db.templates) db.templates = [];
+    const idx = db.templates.findIndex((t: any) => t.id === id);
+    if (idx !== -1) {
+      db.templates[idx] = { ...db.templates[idx], ...payload };
+      saveDb(db);
+      data = db.templates[idx];
+    } else {
+      data = { ok: true };
+    }
+  }
+  else if ((url.includes("/templates/") || url.includes("/shift-templates/")) && method === "delete") {
+    const id = url.split("/").pop();
+    if (!db.templates) db.templates = [];
+    db.templates = db.templates.filter((t: any) => t.id !== id);
+    saveDb(db);
+    data = { ok: true };
   }
   // === ДОЛЖНОСТИ ===
   else if (url.includes("/positions") && method === "get") {
-    data = GUEST_SEED.positions || [];
+    data = db.positions || GUEST_SEED.positions || [];
+  }
+  else if (url.includes("/positions") && method === "post") {
+    const payload = typeof config.data === "string" ? JSON.parse(config.data || "{}") : (config.data || {});
+    const newPos = { id: "pos" + Date.now(), ...payload };
+    if (!db.positions) db.positions = [];
+    db.positions.push(newPos);
+    saveDb(db);
+    data = newPos;
+  }
+  else if (url.includes("/positions/") && (method === "patch" || method === "put")) {
+    const parts = url.split("?")[0].split("/");
+    const id = parts[parts.length - 1];
+    const payload = typeof config.data === "string" ? JSON.parse(config.data || "{}") : (config.data || {});
+    if (!db.positions) db.positions = [];
+    const idx = db.positions.findIndex((p: any) => p.id === id);
+    if (idx !== -1) {
+      db.positions[idx] = { ...db.positions[idx], ...payload };
+      saveDb(db);
+      data = db.positions[idx];
+    } else {
+      data = { ok: true };
+    }
+  }
+  else if (url.includes("/positions/") && method === "delete") {
+    const id = url.split("/").pop();
+    if (!db.positions) db.positions = [];
+    db.positions = db.positions.filter((p: any) => p.id !== id);
+    saveDb(db);
+    data = { ok: true };
   }
   // === ЛОКАЦИИ (зоны) ===
   else if (url.includes("/areas") && method === "get") {
-    data = GUEST_SEED.areas || [];
+    data = db.areas || GUEST_SEED.areas || [];
+  }
+  else if (url.includes("/areas/copy") && method === "post") {
+    const payload = typeof config.data === "string" ? JSON.parse(config.data || "{}") : (config.data || {});
+    const { areaIds, targetLocationId } = payload;
+    if (!db.areas) db.areas = [];
+    let copied = 0;
+    let skipped = 0;
+    for (const id of areaIds) {
+      const src = db.areas.find((a: any) => a.id === id);
+      if (src) {
+        const exists = db.areas.some((a: any) => a.name === src.name && a.locationId === targetLocationId);
+        if (exists) skipped++;
+        else {
+          db.areas.push({ ...src, id: "area" + Date.now() + Math.random(), locationId: targetLocationId });
+          copied++;
+        }
+      }
+    }
+    saveDb(db);
+    data = { copied, skipped };
+  }
+  else if (url.includes("/areas") && method === "post") {
+    const payload = typeof config.data === "string" ? JSON.parse(config.data || "{}") : (config.data || {});
+    const newArea = { id: "area" + Date.now(), orgId: "gorg", ...payload };
+    if (!db.areas) db.areas = [];
+    db.areas.push(newArea);
+    saveDb(db);
+    data = newArea;
+  }
+  else if (url.includes("/areas/") && (method === "patch" || method === "put")) {
+    const parts = url.split("?")[0].split("/");
+    const id = parts[parts.length - 1];
+    const payload = typeof config.data === "string" ? JSON.parse(config.data || "{}") : (config.data || {});
+    if (!db.areas) db.areas = [];
+    const idx = db.areas.findIndex((a: any) => a.id === id);
+    if (idx !== -1) {
+      db.areas[idx] = { ...db.areas[idx], ...payload };
+      saveDb(db);
+      data = db.areas[idx];
+    } else {
+      data = { ok: true };
+    }
+  }
+  else if (url.includes("/areas/") && method === "delete") {
+    const id = url.split("/").pop();
+    if (!db.areas) db.areas = [];
+    db.areas = db.areas.filter((a: any) => a.id !== id);
+    saveDb(db);
+    data = { ok: true };
   }
   // 1. Получение недели
   else if ((url.includes("/weeks") || url.includes("/schedule-weeks")) && method === "get") {
@@ -242,22 +354,47 @@ export const guestAdapter: AxiosAdapter = async (config: InternalAxiosRequestCon
     saveDb(db);
     data = { ok: true };
   }
+  // Моки для проверок
+  else if (url.includes("/check-overlap") && method === "get") {
+    data = { overlaps: false, conflicting: [] };
+  }
+  else if (url.includes("/check-limits") && method === "get") {
+    data = { exceeds: false, currentHours: 0, totalHours: 0, limit: 40 };
+  }
   // 3. Добавление смены
-  else if (url.includes("/shifts") && method === "post") {
+  else if ((url.includes("/shifts") || url.includes("/scheduled-shifts")) && method === "post") {
     const payload = typeof config.data === "string" ? JSON.parse(config.data || "{}") : (config.data || {});
     const targetWeek = db.weeks.find((w: any) => w.id === payload.weekId) || db.weeks[0];
+    if (!targetWeek.shifts) targetWeek.shifts = [];
     targetWeek.shifts.push({ ...payload, id: "shift-" + Date.now() });
     saveDb(db);
     data = { ok: true };
   }
   // 4. Удаление смены
-  else if (url.includes("/shifts/") && method === "delete") {
+  else if ((url.includes("/shifts/") || url.includes("/scheduled-shifts/")) && method === "delete") {
     const id = url.split("/").pop();
     for (const w of db.weeks) {
-      w.shifts = w.shifts.filter((s: any) => s.id !== id);
+      w.shifts = (w.shifts || []).filter((s: any) => s.id !== id);
     }
     saveDb(db);
     data = { ok: true };
+  }
+  // 4.1 Обновление смены (дисциплина, время, сотрудник)
+  else if ((url.includes("/shifts/") || url.includes("/scheduled-shifts/")) && (method === "patch" || method === "put")) {
+    const parts = url.split("?")[0].split("/");
+    const id = parts[parts.length - 1];
+    const payload = typeof config.data === "string" ? JSON.parse(config.data || "{}") : (config.data || {});
+    let updatedShift = null;
+    for (const w of db.weeks) {
+      const shift = (w.shifts || []).find((s: any) => s.id === id);
+      if (shift) {
+        Object.assign(shift, payload);
+        updatedShift = shift;
+        break;
+      }
+    }
+    saveDb(db);
+    data = updatedShift || { ok: true };
   }
   // Мок для привязки почты
   else if (url.includes("/auth/update-email") && method === "post") {
@@ -457,7 +594,36 @@ export const guestAdapter: AxiosAdapter = async (config: InternalAxiosRequestCon
   }
   // === БОЛЬНИЧНЫЕ ===
   else if (url.includes("/sick-leaves") && method === "get") {
-    data = guestSick;
+    data = db.sickLeaves || guestSick;
+  }
+  else if (url.includes("/sick-leaves") && method === "post") {
+    const payload = typeof config.data === "string" ? JSON.parse(config.data || "{}") : (config.data || {});
+    const newSick = { id: "sl" + Date.now(), ...payload, status: payload.status || "APPROVED" };
+    if (!db.sickLeaves) db.sickLeaves = [];
+    db.sickLeaves.push(newSick);
+    saveDb(db);
+    data = newSick;
+  }
+  else if (url.includes("/sick-leaves/") && (method === "patch" || method === "put")) {
+    const parts = url.split("?")[0].split("/");
+    const id = parts[parts.length - 1];
+    const payload = typeof config.data === "string" ? JSON.parse(config.data || "{}") : (config.data || {});
+    if (!db.sickLeaves) db.sickLeaves = [];
+    const idx = db.sickLeaves.findIndex((s: any) => s.id === id);
+    if (idx !== -1) {
+      db.sickLeaves[idx] = { ...db.sickLeaves[idx], ...payload };
+      saveDb(db);
+      data = db.sickLeaves[idx];
+    } else {
+      data = { ok: true };
+    }
+  }
+  else if (url.includes("/sick-leaves/") && method === "delete") {
+    const id = url.split("/").pop();
+    if (!db.sickLeaves) db.sickLeaves = [];
+    db.sickLeaves = db.sickLeaves.filter((s: any) => s.id !== id);
+    saveDb(db);
+    data = { ok: true };
   }
   else if (url.includes("/swaps") && method === "get" && !url.includes("count")) {
     data = [];
@@ -529,7 +695,11 @@ export const guestAdapter: AxiosAdapter = async (config: InternalAxiosRequestCon
           if (mins <= 0) mins += 24 * 60;
           const hrs = mins / 60;
 
-          if (isFuture) {
+          if (shift.isNoShow) {
+            cell = { status: "PR" };
+          } else if (shift.isUnknownAbsence) {
+            cell = { status: "NN" };
+          } else if (isFuture) {
             uHoursPlan += hrs;
             cell = { status: null, plannedHours: Math.round(hrs * 10) / 10, templateName: "Смена" };
           } else {

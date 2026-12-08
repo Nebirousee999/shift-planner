@@ -22,8 +22,8 @@ const STATUS_META: Record<Exclude<TimesheetCellStatus, null>, { label: string; b
   YA: { label: "Я",   bg: "bg-emerald-100", text: "text-emerald-800", title: "Явка (отображаются часы)" },
   V:  { label: "В",   bg: "bg-slate-100",   text: "text-slate-500",   title: "Выходной" },
   VV: { label: "ВВ",  bg: "bg-slate-100",   text: "text-slate-500",   title: "Выходной (оклад)" },
-  B:  { label: "Б",   bg: "bg-blue-100",    text: "text-blue-800",    title: "Больничный" },
-  OT: { label: "ОТ",  bg: "bg-amber-100",   text: "text-amber-800",   title: "Отпуск" },
+  B:  { label: "Б",   bg: "bg-transparent", text: "text-blue-800",    title: "Больничный" },
+  OT: { label: "ОТ",  bg: "bg-transparent", text: "text-amber-800",   title: "Отпуск" },
   NN: { label: "НН",  bg: "bg-yellow-100",  text: "text-yellow-800",  title: "Неявка (неизвестная причина)" },
   PR: { label: "ПР",  bg: "bg-rose-100",    text: "text-rose-800",    title: "Прогул" },
 };
@@ -39,13 +39,33 @@ const COL_NET_W = 84;
 // ─── НАСТРОЙКИ ЦВЕТОВ ТАБЕЛЯ (можно менять здесь) ───
 const TS_COLORS = {
   weekendDarkenFactor: 0.95, // Коэффициент затемнения выходных (0.92 = на 8% темнее)
-  colBgPlan: "#e7ebf0",      // Легкий фон колонки для плана (голубой)
+  colBgPlan: "#eff5fd",      // Легкий фон колонки для плана (голубой)
   colBgFact: "#dcffe7",      // Легкий фон колонки для факта (зеленый)
-  numBgPlan: "#dbeafe",      // Фон квадратика с цифрой плана
+  numBgPlan: "#c8ddf8",      // Фон квадратика с цифрой плана
   numBgFact: "#90daaa",      // Фон квадратика с цифрой факта
   numTextPlan: "#1e40af",    // Текст цифры плана
   numTextFact: "#166534",
-  lightBgBorder: "#aebdcf", // Цвет линий между ячейками с легким фоном    // Текст цифры факта
+  lightBgBorder: "#aebdcf", // Цвет линий между ячейками с легким фоном
+
+  // Больничный (Б)
+  sickCellBg: "#fff3ee", // Фон ячейки
+  sickBadgeBg: "transparent", // Фон квадратика
+  sickText: "#1e40af",       // Цвет текста (синий)
+
+  // Отпуск (ОТ)
+  vacationCellBg: "#fff3ee", // Фон ячейки
+  vacationBadgeBg: "transparent", // Фон квадратика
+  vacationText: "#92400e",       // Цвет текста (оранжевый)
+
+  // Прогул (ПР)
+  absenceCellBg: "#ffe4e6",   // Фон ячейки (розовый)
+  absenceBadgeBg: "#e7a6aa",  // Фон квадратика
+  absenceText: "#9f1239",     // Цвет текста (красный)
+
+  // Неявка (НН)
+  unknownCellBg: "#fef9c3",   // Фон ячейки (желтый)
+  unknownBadgeBg: "#fef9c3",  // Фон квадратика
+  unknownText: "#854d0e",     // Цвет текста (темно-желтый)
 };
 
 // Функция для затемнения HEX-цвета (умножение RGB на коэффициент)
@@ -608,10 +628,23 @@ export default function TimesheetPage() {
                         const meta = s ? STATUS_META[s] : null;
                         const isWeekendStatus = s === "V" || s === "VV";
                         const isFact = isPastMonth || !day.isFuture; // Факт только для прошедших дней
+                        
+                        // Базовые цвета
                         let bg = isFact 
                           ? TS_COLORS.colBgFact 
                           : (day.cell.plannedHours || isWeekendStatus ? TS_COLORS.colBgPlan : "transparent");
-                        if (day.isWeekend) bg = darkenColor(bg, TS_COLORS.weekendDarkenFactor);
+                        let badgeBg = isWeekendStatus ? "transparent" : (isFact ? TS_COLORS.numBgFact : TS_COLORS.numBgPlan);
+                        let textColor = isWeekendStatus ? "#64748b" : (isFact ? TS_COLORS.numTextFact : TS_COLORS.numTextPlan);
+
+                        // Переопределяем цвета для Б, ОТ, ПР, НН
+                        if (s === "B") { bg = TS_COLORS.sickCellBg; badgeBg = TS_COLORS.sickBadgeBg; textColor = TS_COLORS.sickText; }
+                        if (s === "OT") { bg = TS_COLORS.vacationCellBg; badgeBg = TS_COLORS.vacationBadgeBg; textColor = TS_COLORS.vacationText; }
+                        if (s === "PR") { bg = TS_COLORS.absenceCellBg; badgeBg = TS_COLORS.absenceBadgeBg; textColor = TS_COLORS.absenceText; }
+                        if (s === "NN") { bg = TS_COLORS.unknownCellBg; badgeBg = TS_COLORS.unknownBadgeBg; textColor = TS_COLORS.unknownText; }
+
+                        if (day.isWeekend && s !== "B" && s !== "OT" && s !== "PR" && s !== "NN") {
+                          bg = darkenColor(bg, TS_COLORS.weekendDarkenFactor);
+                        }
                         
                         return (
                           <td key={day.date}
@@ -624,8 +657,8 @@ export default function TimesheetPage() {
                               <div
                                 className={`inline-flex items-center justify-center w-8 h-8 rounded text-[11px] font-bold`}
                                 style={{
-                                  backgroundColor: isWeekendStatus ? "transparent" : (isFact ? TS_COLORS.numBgFact : TS_COLORS.numBgPlan),
-                                  color: isWeekendStatus ? "#64748b" : (isFact ? TS_COLORS.numTextFact : TS_COLORS.numTextPlan),
+                                  backgroundColor: badgeBg,
+                                  color: textColor,
                                 }}
                                 title={`${meta.title}${day.cell.hours ? ` · ${day.cell.hours} ч` : ""}${day.cell.templateName ? ` · ${day.cell.templateName}` : ""}`}>
                                 {day.cell.hours !== undefined && day.cell.hours > 0 ? day.cell.hours : meta.label}

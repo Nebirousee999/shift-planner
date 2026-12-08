@@ -1,275 +1,200 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+// superpatch.mjs
+// Правка: Добавление кнопки "Глаз" для пароля и функции "Восстановить пароль" при ошибке на странице входа.
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { readFileSync, writeFileSync, existsSync } from "fs";
+import { resolve } from "path";
 
-const filePath = path.join(__dirname, 'frontend/scripts/prerender.mjs');
+const normalizeLF = (s) => s.replace(/\r\n/g, "\n");
 
-const content = `// frontend/scripts/prerender.mjs
-// Пререндер статических страниц (лендинг + статьи) через современный Puppeteer.
-// Запускается автоматически после vite build.
+function patchFile(relPath, replacements) {
+  const filePath = resolve(process.cwd(), relPath);
+  if (!existsSync(filePath)) {
+    console.error(`✗ Файл не найден: ${relPath}`);
+    process.exit(1);
+  }
 
-import fs from "fs";
-import puppeteer from "puppeteer";
-import { createServer } from "http";
-import { readFile, writeFile, mkdir, stat, copyFile } from "fs/promises";
-import { join, extname, dirname } from "path";
-import { fileURLToPath } from "url";
+  const raw = readFileSync(filePath, "utf8");
+  const hadCRLF = raw.includes("\r\n");
+  let content = normalizeLF(raw);
+  let applied = 0;
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(__dirname, "..");
-const DIST = join(ROOT, "dist");
-
-// ─── 1. Извлекаем слаги статей из blogData.ts ───
-const blogDataSrc = await readFile(join(ROOT, "src", "data", "blogData.ts"), "utf8");
-const slugs = [...blogDataSrc.matchAll(/slug:\\s*["']([^"']+)["']/g)].map(m => m[1]);
-const routes = ["/", "/blog", ...slugs.map(s => \`/blog/\${s}\`)];
-console.log(\`
-[prerender] Routes to prerender: \${routes.length}\`);
-
-// ─── 2. Простой статический сервер для dist/ ───
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".ico": "image/x-icon",
-  ".woff2": "font/woff2",
-  ".json": "application/json",
-  ".webmanifest": "application/manifest+json",
-  ".txt": "text/plain; charset=utf-8",
-  ".xml": "application/xml",
-};
-
-const server = createServer(async (req, res) => {
-  try {
-    const pathname = decodeURIComponent((req.url || "/").split("?")[0]);
-    let filePath = join(DIST, pathname);
-
-    const isDir = await stat(filePath).then(s => s.isDirectory()).catch(() => false);
-    if (isDir) filePath = join(filePath, "index.html");
-
-    const exists = await stat(filePath).then(() => true).catch(() => false);
-    let content;
-    if (exists) {
-      content = await readFile(filePath);
-    } else if (!extname(pathname)) {
-      content = await readFile(join(DIST, "index.html")); // SPA-каркас для маршрутов без файла
-    } else {
-      res.writeHead(404); res.end("Not found"); return;
+  for (const [from, to] of replacements) {
+    const fromN = normalizeLF(from);
+    const toN = normalizeLF(to);
+    if (!content.includes(fromN)) {
+      console.error(`✗ Паттерн не найден в ${relPath}:`);
+      console.error("---");
+      console.error(from);
+      console.error("---");
+      process.exit(1);
     }
-
-    const ext = extname(filePath).toLowerCase();
-    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
-    res.end(content);
-  } catch (e) {
-    console.error("[prerender] Server error:", e);
-    res.writeHead(500); res.end("Internal error");
+    content = content.replace(fromN, toN);
+    applied++;
   }
-});
 
-await new Promise((resolve, reject) => {
-  server.listen(0, "127.0.0.1", () => resolve(undefined));
-  server.on("error", reject);
-});
-const port = server.address().port;
-console.log(\`[prerender] Static server: http://127.0.0.1:\${port}\`);
-
-// Сохраняем чистую SPA-заглушку ДО перезаписи index.html лендингом.
-try {
-  await copyFile(join(DIST, "index.html"), join(DIST, "spa-shell.html"));
-  console.log("[prerender] SPA shell saved: dist/spa-shell.html");
-} catch (e) {
-  console.warn("[prerender] Не удалось сохранить spa-shell.html:", e.message);
+  const finalContent = hadCRLF ? content.replace(/\n/g, "\r\n") : content;
+  writeFileSync(filePath, finalContent, "utf8");
+  console.log(`✓ ${relPath} — применено замен: ${applied}`);
 }
 
-// ─── 3. Puppeteer ───
-const getBrowserPath = () => {
-  const localAppData = process.env.LOCALAPPDATA || "";
-  const paths = [
-    "C:\\\\Program Files\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe",
-    "C:\\\\Program Files (x86)\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe",
-    "C:\\\\Program Files (x86)\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe",
-    "C:\\\\Program Files\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe",
-    "C:\\\\Program Files\\\\Yandex\\\\YandexBrowser\\\\Application\\\\browser.exe",
-    "C:\\\\Program Files (x86)\\\\Yandex\\\\YandexBrowser\\\\Application\\\\browser.exe",
-    localAppData ? localAppData + "\\\\Yandex\\\\YandexBrowser\\\\Application\\\\browser.exe" : ""
-  ];
-  
-  for (const p of paths) {
-    if (p && fs.existsSync(p)) return p;
-  }
-  return undefined;
-};
+patchFile("frontend/src/pages/LoginPage.tsx", [
+  // 1. Добавляем иконки Eye и EyeOff в импорты
+  [
+    `import {
+  CalendarDays,
+  Mail,
+  Lock,
+  User as UserIcon,
+  Building2,
+  ArrowRight,
+} from "lucide-react";`,
+    `import {
+  CalendarDays,
+  Mail,
+  Lock,
+  User as UserIcon,
+  Building2,
+  ArrowRight,
+  Eye,
+  EyeOff,
+} from "lucide-react";`
+  ],
 
-const execPath = getBrowserPath();
-console.log("[prerender] Using browser:", execPath || "Puppeteer default");
+  // 2. Добавляем стейты для отображения пароля, загрузки и успешной отправки
+  [
+    `  const [mode, setMode] = useState<"login" | "register">("login");
+  const navigate = useNavigate();
+  const { login, register: registerUser, loading, error } = useAuth();`,
+    `  const [mode, setMode] = useState<"login" | "register">("login");
+  const [showPassword, setShowPassword] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const navigate = useNavigate();
+  const { login, register: registerUser, loading, error } = useAuth();`
+  ],
 
-const browser = await puppeteer.launch({ 
-  ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}), 
-  headless: true,
-  executablePath: execPath,
-  args: ['--disable-extensions', '--no-sandbox', '--disable-setuid-sandbox']
-});
-const page = await browser.newPage();
-await page.setExtraHTTPHeaders({ "Accept-Language": "ru-RU,ru;q=0.9" });
-await page.setViewport({ width: 1280, height: 800 });
-
-// ─── Слушатели ошибок ───
-page.on('pageerror', (e) => console.error(\`[prerender] pageerror:\`, e.message));
-page.on('console', (m) => {
-  if (m.type() === 'error') console.error(\`[prerender] console.error:\`, m.text());
-});
-
-let errors = 0;
-
-const baseHtmlTemplate = await readFile(join(DIST, "spa-shell.html"), "utf8");
-
-function injectIntoRoot(template, html) {
-  const open = template.indexOf('<div id="root">');
-  if (open === -1) throw new Error('[prerender] В шаблоне нет <div id="root">');
-  const at = template.indexOf('>', open) + 1;
-  return template.slice(0, at) + html + template.slice(at);
-}
-
-const showRoot = (s, route, label) => {
-  const i = s.indexOf('<div id="root">');
-  console.log(\`[prerender] \${route} [\${label}]: len=\${s.length}, root: \${JSON.stringify(s.slice(i, i + 60))}\`);
-};
-
-for (const route of routes) {
-  const url = \`http://127.0.0.1:\${port}\${route}\`;
-  console.log(\`[prerender] Rendering \${route}...\`);
-
-  try {
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
+  // 3. Добавляем функцию восстановления пароля (как в NavBar)
+  [
+    `  const onLogin = async (data: LoginForm) => {`,
+    `  const handleResetPassword = async (emailToReset: string) => {
+    if (!emailToReset) {
+      alert("Сначала введите ваш Email в поле выше");
+      return;
+    }
+    setResetting(true);
     try {
-      await page.waitForFunction(
-        () => (document.getElementById('root')?.innerHTML.length ?? 0) > 500,
-        { timeout: 20000 }
-      );
-    } catch {
-      console.warn(\`[prerender] \${route}: контент не наполнился за 20 с\`);
-    }
-    await new Promise((r) => setTimeout(r, 800));
-
-    await page.evaluate(() => {
-      const title = document.title;
-      const desc = document.querySelector('meta[name="description"]')?.getAttribute('content') || '';
-      const route = window.location.pathname;
-      const setMeta = (property, content) => {
-        let el = document.querySelector(\`meta[property="\${property}"]\`);
-        if (el) el.setAttribute('content', content);
-      };
-      setMeta('og:title', title);
-      setMeta('og:description', desc);
-      setMeta('og:url', 'https://shift-planner.ru' + route);
-      setMeta('twitter:title', title);
-      setMeta('twitter:description', desc);
-      setMeta('twitter:url', 'https://shift-planner.ru' + route);
-    });
-
-    // Убираем баннеры и чат из DOM ДО извлечения HTML
-    await page.evaluate(() => {
-      document.querySelectorAll('.fixed.bottom-4, .fixed.bottom-6').forEach(el => el.remove());
-    });
-
-    const rootHtml = await page.evaluate(() => {
-      const root = document.getElementById('root');
-      return root ? root.innerHTML : '';
-    });
-    
-    console.log(\`[prerender] \${route}: rootHtml len=\${rootHtml.length}, head=\${JSON.stringify(rootHtml.slice(0, 80))}\`);
-    if (!rootHtml) throw new Error(\`[prerender] \${route}: rootHtml пустой — React не смонтировался\`);
-    if (rootHtml.length < 300) throw new Error(\`[prerender] \${route}: в root только заглушка (\${rootHtml.length} байт) — не сохраняю\`);
-
-    let finalHtml = injectIntoRoot(baseHtmlTemplate, rootHtml);
-    showRoot(finalHtml, route, "после вставки");
-
-    // Осталась только чистка http://127.0.0.1 и метрики-phono
-    finalHtml = finalHtml.replace(/http:\\/\\/127\\.0\\.0\\.1:\\d+/g, "");
-    finalHtml = finalHtml.replace(/<script[^>]*src="https:\\/\\/mc\\.yandex\\.ru\\/metrika\\/tag_phono\\.js"[^>]*><\\/script>/g, "");
-    
-    showRoot(finalHtml, route, "после чисток");
-
-    const ri = finalHtml.indexOf('<div id="root">');
-    if (finalHtml.slice(ri, ri + 21) === '<div id="root"></div>') {
-      throw new Error(\`[prerender] \${route}: root пуст после всех чисток — битый файл не сохраняю\`);
-    }
-
-    const targetDir = route === "/" ? DIST : join(DIST, route);
-    await mkdir(targetDir, { recursive: true });
-    await writeFile(join(targetDir, "index.html"), finalHtml, "utf8");
-    console.log(\`[prerender]   ✓ saved: \${route}/index.html\`);
-  } catch (e) {
-    console.warn(\`[prerender]   ↺ retry \${route} (\${e.message})\`);
-    try {
-      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-      try {
-        await page.waitForFunction(
-          () => (document.getElementById('root')?.innerHTML.length ?? 0) > 500,
-          { timeout: 30000 }
-        );
-      } catch {
-        console.warn(\`[prerender] \${route}: контент не наполнился за 30 с (retry)\`);
-      }
-      await new Promise((r) => setTimeout(r, 800));
-
-      // Убираем баннеры и чат из DOM ДО извлечения HTML
-      await page.evaluate(() => {
-        document.querySelectorAll('.fixed.bottom-4, .fixed.bottom-6').forEach(el => el.remove());
+      const base = import.meta.env.VITE_API_URL ?? "http://localhost:3001/api";
+      const res = await fetch(\`\${base}/auth/reset-password\`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: emailToReset.trim().toLowerCase() }),
       });
-
-      const rootHtml = await page.evaluate(() => {
-        const root = document.getElementById('root');
-        return root ? root.innerHTML : '';
-      });
-      
-      console.log(\`[prerender] \${route}: rootHtml len=\${rootHtml.length}, head=\${JSON.stringify(rootHtml.slice(0, 80))}\`);
-      if (!rootHtml) throw new Error(\`[prerender] \${route}: rootHtml пустой на retry — React не смонтировался\`);
-      if (rootHtml.length < 300) throw new Error(\`[prerender] \${route}: в root только заглушка на retry (\${rootHtml.length} байт) — не сохраняю\`);
-
-      let finalHtml = injectIntoRoot(baseHtmlTemplate, rootHtml);
-      showRoot(finalHtml, route, "после вставки (retry)");
-
-      finalHtml = finalHtml.replace(/http:\\/\\/127\\.0\\.0\\.1:\\d+/g, "");
-      finalHtml = finalHtml.replace(/<script[^>]*src="https:\\/\\/mc\\.yandex\\.ru\\/metrika\\/tag_phono\\.js"[^>]*><\\/script>/g, "");
-
-      showRoot(finalHtml, route, "после чисток (retry)");
-
-      const ri = finalHtml.indexOf('<div id="root">');
-      if (finalHtml.slice(ri, ri + 21) === '<div id="root"></div>') {
-        throw new Error(\`[prerender] \${route}: root пуст после всех чисток на retry — битый файл не сохраняю\`);
+      const data = await res.json().catch(() => null);
+      if (data?.mailSent === false) {
+        alert("Не удалось отправить письмо — смотрите консоль бэкенда.");
+        return;
       }
-
-      const targetDir = route === "/" ? DIST : join(DIST, route);
-      await mkdir(targetDir, { recursive: true });
-      await writeFile(join(targetDir, "index.html"), finalHtml, "utf8");
-      console.log(\`[prerender]   ✓ saved on retry: \${route}/index.html\`);
-    } catch (e2) {
-      console.error(\`[prerender]   ✗ error on \${route}:\`, e2.message);
-      errors++;
+      setResetSent(true);
+    } catch (e: any) {
+      console.error("❌ handleResetPassword:", e);
+      alert("Ошибка отправки пароля: " + (e?.message ?? e));
+    } finally {
+      setResetting(false);
     }
-  }
-}
+  };
 
-await browser.close();
-server.close();
+  const onLogin = async (data: LoginForm) => {`
+  ],
 
-if (errors > 0) {
-  console.warn(\`\\n[prerender] Completed with \${errors} error(s). Проверьте логи.\`);
-  process.exit(1);
-}
+  // 4. Добавляем кнопку "Глаз" в поле ввода пароля и изменяем его тип
+  [
+    `                <div className="relative">
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                  <input
+                    type="password"
+                    {...loginForm.register("password")}
+                    className="w-full !pl-10"
+                    placeholder="••••••••"
+                    autoComplete="current-password"
+                  />
+                </div>`,
+    `                <div className="relative">
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    {...loginForm.register("password")}
+                    className="w-full !pl-10 !pr-10"
+                    placeholder="••••••••"
+                    autoComplete="current-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>`
+  ],
 
-console.log("\\n[prerender] ✅ Complete. All routes saved.");
-`;
+  // 5. Модифицируем блок с ошибкой, добавляя кнопку восстановления
+  [
+    `              {error && (
+                <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
+                  {error}
+                </div>
+              )}
 
-fs.writeFileSync(filePath, content, 'utf8');
-console.log(`💾 Файл полностью обновлен: ${filePath}`);
-console.log('🎉 Все правки применены: устойчивый сервер, waitForFunction > 500 и защита от заглушек.');
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full inline-flex items-center justify-center gap-2 bg-brand-600 text-white py-3 rounded-xl hover:bg-brand-700 disabled:opacity-50 text-sm font-medium shadow-sm hover:shadow transition-all"
+              >
+                {loading ? (
+                  "Вход..."
+                ) : (
+                  <>
+                    Войти
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>`,
+    `              {error && (
+                <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3 flex flex-col gap-2">
+                  <div>{typeof error === 'string' ? error : "Неверный email или пароль"}</div>
+                  
+                  {!resetSent ? (
+                    <button
+                      type="button"
+                      onClick={() => handleResetPassword(loginForm.getValues("email"))}
+                      disabled={resetting || !loginForm.getValues("email")}
+                      className="self-start text-xs font-semibold underline hover:text-red-900 disabled:opacity-50 transition-colors"
+                    >
+                      {resetting ? "Отправляем..." : "Восстановить пароль"}
+                    </button>
+                  ) : (
+                    <div className="text-xs text-emerald-700 font-medium bg-emerald-50 p-2 rounded border border-emerald-200">
+                      Новый пароль отправлен на почту!
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full inline-flex items-center justify-center gap-2 bg-brand-600 text-white py-3 rounded-xl hover:bg-brand-700 disabled:opacity-50 text-sm font-medium shadow-sm hover:shadow transition-all"
+              >
+                {loading ? (
+                  "Вход..."
+                ) : (
+                  <>
+                    Войти
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>`
+  ]
+]);
+
+console.log("\nПравка применена успешно.");

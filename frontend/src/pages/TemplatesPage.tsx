@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
   Plus, X, Trash2, Clock, Briefcase, MapPin, Layers,
-  Copy, Pencil, Save, ClipboardPaste, ClipboardX,
+  Copy, Pencil, Save, ClipboardPaste, ClipboardX, Check
 } from "lucide-react";
 import { useShiftTemplates } from "../store/shiftTemplates";
 import { usePositions } from "../store/positions";
@@ -76,7 +76,7 @@ export default function TemplatesPage() {
   const [editingPos, setEditingPos] = useState<PositionTemplate | null>(null);
 
   // Локации
-  const { items: areas, fetch: fetchAreas, create: createArea, remove: removeArea, copy: copyAreas } = useAreas();
+  const { items: areas, fetch: fetchAreas, create: createArea, remove: removeArea, copy: copyAreas, update: updateArea } = useAreas();
   const { items: locations, fetch: fetchLocations } = useLocations();
   const [newArea, setNewArea] = useState({ name: "", locationId: "" });
   const [areaBusy, setAreaBusy] = useState(false);
@@ -84,6 +84,10 @@ export default function TemplatesPage() {
   // 👇 Буфер для копирования локаций
   const [areasClipboard, setAreasClipboard] = useState<AreasClipboard>(null);
   const [pasteBusy, setPasteBusy] = useState<string | null>(null);
+  
+  // Редактирование локации
+  const [editingArea, setEditingArea] = useState<{ id: string, name: string } | null>(null);
+  const [editAreaBusy, setEditAreaBusy] = useState(false);
 
   useEffect(() => {
     fetchShifts();
@@ -203,6 +207,19 @@ export default function TemplatesPage() {
   };
 
   const clearClipboard = () => setAreasClipboard(null);
+
+  const onSaveAreaEdit = async () => {
+    if (!editingArea || !editingArea.name.trim()) return;
+    setEditAreaBusy(true);
+    try {
+      await updateArea(editingArea.id, { name: editingArea.name.trim() });
+      setEditingArea(null);
+    } catch (e: any) {
+      await alertDialog(e.response?.data?.error ?? "Ошибка", { variant: "error" });
+    } finally {
+      setEditAreaBusy(false);
+    }
+  };
 
   const onPaste = async (targetLocationId: string, targetName: string) => {
     if (!areasClipboard) return;
@@ -517,7 +534,7 @@ export default function TemplatesPage() {
                   {locations.map((loc) => {
                     const locAreas = areasByLocation.get(loc.id) ?? [];
                     const isSource = areasClipboard?.sourceLocationId === loc.id;
-                    const canPaste = !!areasClipboard && !isSource;
+                    const canPaste = !!areasClipboard;
                     const isPasting = pasteBusy === loc.id;
 
                     return (
@@ -535,7 +552,7 @@ export default function TemplatesPage() {
 
                           <div className="ml-auto flex items-center gap-1">
                             {/* Копировать всё */}
-                            {locAreas.length > 0 && (
+                            {locations.length > 1 && locAreas.length > 0 && (
                               <button
                                 onClick={(e) => {
                                   e.preventDefault();
@@ -550,7 +567,7 @@ export default function TemplatesPage() {
                             )}
 
                             {/* 👇 Вставить (только если не источник и есть буфер) */}
-                            {canPaste && (
+                            {locations.length > 1 && canPaste && (
                               <button
                                 onClick={(e) => {
                                   e.preventDefault();
@@ -576,25 +593,55 @@ export default function TemplatesPage() {
                           <div className="divide-y divide-slate-100">
                             {locAreas.map((a) => (
                               <div key={a.id} className="flex items-center justify-between px-4 py-2.5 hover:bg-slate-50">
-                                <div className="flex items-center gap-3">
-                                  <Layers className="w-3.5 h-3.5 text-slate-400" />
-                                  <span className="text-sm text-slate-800">{a.name}</span>
-                                </div>
+                                {editingArea?.id === a.id ? (
+                                  <div className="flex items-center gap-2 flex-1">
+                                    <input
+                                      value={editingArea.name}
+                                      onChange={(e) => setEditingArea({ ...editingArea, name: e.target.value })}
+                                      className="!text-sm !py-1 !px-2 max-w-[200px]"
+                                      autoFocus
+                                    />
+                                    <button onClick={onSaveAreaEdit} disabled={editAreaBusy} className="text-emerald-600 hover:bg-emerald-50 p-1 rounded-lg">
+                                      <Check className="w-4 h-4" />
+                                    </button>
+                                    <button onClick={() => setEditingArea(null)} className="text-slate-400 hover:bg-slate-100 p-1 rounded-lg">
+                                      <X className="w-4 h-4" />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center gap-3">
+                                    <Layers className="w-3.5 h-3.5 text-slate-400" />
+                                    <span className="text-sm text-slate-800">{a.name}</span>
+                                  </div>
+                                )}
                                 <div className="flex items-center gap-1">
-                                  <button
-                                    onClick={() => copyOne(a, loc.name)}
-                                    className="text-slate-400 hover:text-brand-600 p-1 rounded-lg"
-                                    title="Скопировать в буфер"
-                                  >
-                                    <Copy className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    onClick={() => onRemoveArea(a.id, a.name)}
-                                    className="text-slate-400 hover:text-red-600 p-1 rounded-lg"
-                                    title="Удалить"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
+                                  {editingArea?.id !== a.id && (
+                                    <>
+                                      <button
+                                        onClick={() => setEditingArea({ id: a.id, name: a.name })}
+                                        className="text-slate-400 hover:text-brand-600 p-1 rounded-lg"
+                                        title="Редактировать"
+                                      >
+                                        <Pencil className="w-3.5 h-3.5" />
+                                      </button>
+                                      {locations.length > 1 && (
+                                        <button
+                                          onClick={() => copyOne(a, loc.name)}
+                                          className="text-slate-400 hover:text-brand-600 p-1 rounded-lg"
+                                          title="Скопировать в буфер"
+                                        >
+                                          <Copy className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
+                                      <button
+                                        onClick={() => onRemoveArea(a.id, a.name)}
+                                        className="text-slate-400 hover:text-red-600 p-1 rounded-lg"
+                                        title="Удалить"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </>
+                                  )}
                                 </div>
                               </div>
                             ))}
