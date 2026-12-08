@@ -83,8 +83,8 @@ const applyAbsences = (db: any) => {
     const before = (w.shifts || []).length;
     w.shifts = (w.shifts || []).filter((s: any) => {
       const d = String(s.shiftDate).slice(0, 10);
-      if (vacations.some((v) => s.userId === v.userId && d >= v.startDate && d <= v.endDate)) return false;
-      if (sick.some((sl) => s.userId === sl.userId && d >= sl.startDate && d <= sl.endDate)) return false;
+      if (vacations.some((v: any) => s.userId === v.userId && d >= v.startDate && d <= v.endDate)) return false;
+      if (sick.some((sl: any) => s.userId === sl.userId && d >= sl.startDate && d <= sl.endDate)) return false;
       return true;
     });
     if ((w.shifts || []).length !== before) mutated = true;
@@ -166,7 +166,7 @@ export const guestAdapter: AxiosAdapter = async (config: InternalAxiosRequestCon
       };
     };
 
-    const safeShifts = currentWeek ? (currentWeek.shifts || []).map(enrich) : [];
+    const safeShifts = currentWeek ? (currentWeek.shifts || []).map((s: any) => enrich(s)) : [];
     const todayShifts = safeShifts.filter((s: any) => s.shiftDate === todayStr);
 
     data = {
