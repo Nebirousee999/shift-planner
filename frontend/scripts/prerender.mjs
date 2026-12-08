@@ -109,8 +109,18 @@ const browser = await puppeteer.launch({
   args: ['--disable-extensions', '--no-sandbox', '--disable-setuid-sandbox']
 });
 const page = await browser.newPage();
+
+// 👇 УСИЛЕННОЕ ЛОГИРОВАНИЕ (стек ошибок + навигация)
+if (!page.listeners('framenavigated').length) {
+  page.on('pageerror', (e) =>
+    console.error(`[pageerror] ${e.message}\n${(e.stack || '').split('\n').slice(0, 5).join('\n')}`)
+  );
+  page.on('framenavigated', (f) => console.log(`[nav] → ${f.url()}`));
+}
+
 await page.setExtraHTTPHeaders({ "Accept-Language": "ru-RU,ru;q=0.9" });
 await page.setViewport({ width: 1280, height: 800 });
+await page.setBypassServiceWorker(true);
 
 // ─── Слушатели ошибок ───
 page.on('pageerror', (e) => console.error(`[prerender] pageerror:`, e.message));

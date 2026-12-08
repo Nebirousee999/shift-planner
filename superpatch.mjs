@@ -1,5 +1,5 @@
 // superpatch.mjs
-// Правка: Исправление ошибок TypeScript (noImplicitAny) в guestAdapter.ts.
+// Правка: Усиленное логирование ошибок и навигации в prerender.mjs.
 
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { resolve } from "path";
@@ -37,18 +37,24 @@ function patchFile(relPath, replacements) {
   console.log(`✓ ${relPath} — применено замен: ${applied}`);
 }
 
-patchFile("frontend/src/api/guestAdapter.ts", [
+patchFile("frontend/scripts/prerender.mjs", [
+  // 1. Вставляем усиленные слушатели сразу после создания страницы
   [
-    `      if (vacations.some((v) => s.userId === v.userId && d >= v.startDate && d <= v.endDate)) return false;
-      if (sick.some((sl) => s.userId === sl.userId && d >= sl.startDate && d <= sl.endDate)) return false;`,
-    `      if (vacations.some((v: any) => s.userId === v.userId && d >= v.startDate && d <= v.endDate)) return false;
-      if (sick.some((sl: any) => s.userId === sl.userId && d >= sl.startDate && d <= sl.endDate)) return false;`
-  ],
-  [
-    `    const safeShifts = currentWeek ? (currentWeek.shifts || []).map(enrich) : [];
-    const todayShifts = safeShifts.filter((s: any) => s.shiftDate === todayStr);`,
-    `    const safeShifts = currentWeek ? (currentWeek.shifts || []).map((s: any) => enrich(s)) : [];
-    const todayShifts = safeShifts.filter((s: any) => s.shiftDate === todayStr);`
+    `const page = await browser.newPage();
+await page.setExtraHTTPHeaders({ "Accept-Language": "ru-RU,ru;q=0.9" });
+await page.setViewport({ width: 1280, height: 800 });`,
+    `const page = await browser.newPage();
+
+// 👇 УСИЛЕННОЕ ЛОГИРОВАНИЕ (стек ошибок + навигация)
+if (!page.listeners('framenavigated').length) {
+  page.on('pageerror', (e) =>
+    console.error(\`[pageerror] \${e.message}\\n\${(e.stack || '').split('\\n').slice(0, 5).join('\\n')}\`)
+  );
+  page.on('framenavigated', (f) => console.log(\`[nav] → \${f.url()}\`));
+}
+
+await page.setExtraHTTPHeaders({ "Accept-Language": "ru-RU,ru;q=0.9" });
+await page.setViewport({ width: 1280, height: 800 });`
   ]
 ]);
 
