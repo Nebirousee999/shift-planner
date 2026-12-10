@@ -594,7 +594,7 @@ export default function CalculatorPage() {
               </p>
             ) : (
               <p className="text-sm text-slate-700 max-w-3xl animate-fade-in font-medium">
-                Напишите email, чтобы мы привязали все смены к вашей почте на сайте и прислали на почту файл эксель со сменами.
+                Пришлём график в Excel на почту и сохраним его в вашем календаре на сайте.
               </p>
             )}
           </div>
@@ -602,19 +602,12 @@ export default function CalculatorPage() {
           <div className="shrink-0">
             {!isSaving ? (
               <div className="flex flex-col gap-3 w-full xl:w-auto items-center xl:items-end">
-                <button
-                  disabled={isDownloading}
-                  onClick={() => { trackOnce("calc_download_excel_click"); void downloadExcel(); }}
-                  className="inline-flex items-center gap-2 bg-brand-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-brand-700 shadow-sm transition-all w-full xl:w-auto justify-center"
-                >
-                  {isDownloading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />} Скачать Excel
-                </button>
                 {!isRealUser && (
                   <button
                     onClick={() => { trackOnce("calc_open_save_form_click"); setIsSaving(true); }}
-                    className="text-sm font-medium text-slate-500 hover:text-brand-600 underline decoration-slate-300 underline-offset-4 transition-colors"
+                    className="inline-flex items-center gap-2 bg-brand-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-brand-700 shadow-sm transition-all w-full xl:w-auto justify-center"
                   >
-                    Или сохраните график в аккаунте
+                    <Mail className="w-5 h-5" /> Скачать график на почту
                   </button>
                 )}
                 {isRealUser && (
@@ -642,7 +635,7 @@ export default function CalculatorPage() {
                   className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-emerald-700 shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 whitespace-nowrap"
                 >
                   {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Mail className="w-4 h-4" />}
-                  {loading ? "Сохранение..." : "Сохранить в аккаунте"}
+                  {loading ? "Отправка..." : "Прислать график"}
                 </button>
               </form>
             )}
