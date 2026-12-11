@@ -493,6 +493,12 @@ export default function LandingPage() {
               >
                 Графики на 2027 год
               </a>
+              <a 
+                href="/norma-rabochego-vremeni/" 
+                className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm font-semibold"
+              >
+                Норма рабочего времени по месяцам
+              </a>
             
           </div>
         </div>

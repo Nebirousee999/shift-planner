@@ -11,7 +11,7 @@ const serveStaticSeoPages = () => ({
   configureServer(server: any) {
     server.middlewares.use((req: any, _res: any, next: any) => {
       const url = req.url?.split('?')[0];
-      if (url && url.startsWith('/grafik-') && url.endsWith('/')) {
+      if (url && url.endsWith('/')) {
         const filePath = path.join(process.cwd(), 'public', url, 'index.html');
         if (fs.existsSync(filePath)) {
           req.url = url + 'index.html';

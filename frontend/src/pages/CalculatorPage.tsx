@@ -8,6 +8,7 @@ import { api } from "../api/client";
 import { trackEvent, trackOnce } from "../lib/metrika";
 import { useAuth } from "../store/auth";
 import { useSeo } from "../lib/useSeo";
+import { getNorm, getHolidays } from "../lib/prodCalendar";
 //asd
 type Employee = {
   id: string;
@@ -58,12 +59,6 @@ const COLOR_NAMES: Record<string, string> = {
   "#ef4444": "Красный", "#06b6d4": "Голубой", "#6366f1": "Индиго", "#ec4899": "Розовый",
 };
 
-const HOLIDAYS_2026 = ["2026-01-01","2026-01-02","2026-01-03","2026-01-04","2026-01-05","2026-01-06","2026-01-07","2026-01-08","2026-02-23","2026-03-08","2026-05-01","2026-05-09","2026-06-12","2026-11-04"];
-const HOLIDAYS_2027 = ["2027-01-01","2027-01-02","2027-01-03","2027-01-04","2027-01-05","2027-01-06","2027-01-07","2027-01-08","2027-02-23","2027-03-08","2027-05-01","2027-05-09","2027-06-12","2027-11-04"];
-const NORMS_2026 = [136, 151, 168, 175, 151, 167, 184, 168, 176, 184, 167, 175];
-const NORMS_2027 = [136, 151, 176, 168, 159, 167, 176, 184, 176, 176, 166, 175];
-const getHolidays = (y: number) => y === 2026 ? HOLIDAYS_2026 : y === 2027 ? HOLIDAYS_2027 : [];
-const getNorm = (y: number, m: number) => y === 2026 ? NORMS_2026[m] : y === 2027 ? NORMS_2027[m] : 0;
 
 const MONTHS_RU = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 const SHORT_MONTHS_RU = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
@@ -96,7 +91,15 @@ export default function CalculatorPage() {
   const navigate = useNavigate();
   const today = new Date();
   
-  const [currentMonth, setCurrentMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlMonth = urlParams.get("month"); // формат YYYY-MM
+    if (urlMonth && /^\d{4}-\d{2}$/.test(urlMonth)) {
+      const [y, m] = urlMonth.split("-").map(Number);
+      if (getNorm(y, m - 1) !== null) return new Date(y, m - 1, 1);
+    }
+    return new Date(today.getFullYear(), today.getMonth(), 1);
+  });
   const [employees, setEmployees] = useState<Employee[]>(() => {
     const urlParams = new URLSearchParams(window.location.search);
     const urlCycle = urlParams.get("cycle");
@@ -105,19 +108,26 @@ export default function CalculatorPage() {
     const urlTime = urlParams.get("time");
 
     try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlCycle = urlParams.get("cycle");
+      const urlStart = urlParams.get("start");
       const saved = localStorage.getItem("calc_employees");
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((e: any) => ({ ...e, nightRate: e.nightRate ?? 20, holidayRate: e.holidayRate ?? 2 }));
+          const mapped = parsed.map((e: any) => ({ ...e, nightRate: e.nightRate ?? 20, holidayRate: e.holidayRate ?? 2 }));
+          if (urlCycle) { mapped[0].cycle = urlCycle as any; mapped[0].pattern = CYCLES[urlCycle]?.pattern || ""; }
+          if (urlStart) { mapped[0].startDate = urlStart; }
+          return mapped;
         }
       }
     } catch {}
     return [
       { 
-        id: "1", name: "Сотрудник 1", color: COLORS[0], cycle: "2/2", 
+        id: "1", name: "Сотрудник 1", color: COLORS[0], cycle: (urlCycle as any) || "2/2", 
+        pattern: urlCycle ? (CYCLES[urlCycle]?.pattern || "") : undefined,
         startTime: "09:00", endTime: "18:00", rate: 300, nightRate: 20, holidayRate: 2,
-      startDate: today.toISOString().slice(0, 10), isVisible: true, nightStart: "22:00", nightEnd: "06:00",
+      startDate: urlStart || today.toISOString().slice(0, 10), isVisible: true, nightStart: "22:00", nightEnd: "06:00",
         customSegmentsCount: 3,
         customPattern: [{ days: 2, type: "D" }, { days: 2, type: "N" }, { days: 3, type: "O" }]
       }
@@ -126,6 +136,9 @@ export default function CalculatorPage() {
 
   const [activeEmpId, setActiveEmpId] = useState<string>(() => {
     try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlCycle = urlParams.get("cycle");
+      const urlStart = urlParams.get("start");
       const saved = localStorage.getItem("calc_employees");
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -409,8 +422,15 @@ export default function CalculatorPage() {
         cost: Math.round(mCost)
       });
     }
+    let totalNorm = 0;
+    let hasAllNorms = true;
+    for (let m = 0; m < 12; m++) {
+      const n = getNorm(year, m);
+      if (n === null) hasAllNorms = false;
+      else totalNorm += n;
+    }
     return { totalShifts, totalHours: Math.round(totalHours * 10) / 10, totalNightShifts, totalNightBonus: Math.round(totalNightBonus),
-      totalHolidayBonus: Math.round(totalHolidayBonus), totalCost: Math.round(totalCost), monthlyData };
+      totalHolidayBonus: Math.round(totalHolidayBonus), totalCost: Math.round(totalCost), monthlyData, totalNorm: hasAllNorms ? totalNorm : null };
   }, [currentMonth.getFullYear(), selectedYearEmpId, employees]);
 
   const performSave = async (targetEmail: string) => {
@@ -1000,22 +1020,40 @@ export default function CalculatorPage() {
               </div>
 
               <div className="flex w-full flex-wrap sm:flex-nowrap justify-between items-center gap-3 bg-white px-4 py-2.5 rounded-xl border border-slate-200 shadow-sm">
-                <div className="flex flex-col items-center">
-                  <span className="text-[10px] text-slate-500 uppercase font-semibold mb-0.5">Норма</span>
-                  <span className="font-bold text-slate-900">{getNorm(currentMonth.getFullYear(), currentMonth.getMonth())} ч.</span>
-                </div>
-                <div className="w-px h-8 bg-slate-200 hidden sm:block" />
+                {((viewMode === 'year' && yearData.totalNorm !== null) || (viewMode === 'month' && getNorm(currentMonth.getFullYear(), currentMonth.getMonth()) !== null)) && (
+                  <>
+                    <div className="flex flex-col items-center">
+                      <span className="text-[10px] text-slate-500 uppercase font-semibold mb-0.5">Норма</span>
+                      {viewMode === 'year' ? (
+                        <span className="font-bold text-slate-900">{yearData.totalNorm} ч.</span>
+                      ) : (
+                        <a 
+                          href={`/norma-rabochego-vremeni/${["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentyabr", "oktyabr", "noyabr", "dekabr"][currentMonth.getMonth()]}-${currentMonth.getFullYear()}/`}
+                          className="font-bold text-brand-600 hover:underline hover:text-brand-700 transition-colors"
+                          title="Подробнее о норме часов и календаре"
+                        >
+                          {getNorm(currentMonth.getFullYear(), currentMonth.getMonth())} ч.
+                        </a>
+                      )}
+                    </div>
+                    <div className="w-px h-8 bg-slate-200 hidden sm:block" />
+                  </>
+                )}
                 <div className="flex flex-col items-center">
                   <span className="text-[10px] text-slate-500 uppercase font-semibold mb-0.5">Отработано</span>
                   <span className="font-bold text-slate-900">{viewMode === 'year' ? yearData.totalHours : monthStats.hours} ч.</span>
                 </div>
-                <div className="w-px h-8 bg-slate-200 hidden sm:block" />
-                <div className="flex flex-col items-center">
-                  <span className="text-[10px] text-slate-500 uppercase font-semibold mb-0.5">Переработка</span>
-                  <span className={`font-bold ${(viewMode === 'year' ? yearData.totalHours - (getNorm(currentMonth.getFullYear(), currentMonth.getMonth()) * 12) : monthStats.hours - getNorm(currentMonth.getFullYear(), currentMonth.getMonth())) > 0 ? "text-rose-600" : "text-emerald-600"}`}>
-                    {viewMode === 'year' ? (yearData.totalHours - (getNorm(currentMonth.getFullYear(), currentMonth.getMonth()) * 12) > 0 ? "+" : "") + (yearData.totalHours - (getNorm(currentMonth.getFullYear(), currentMonth.getMonth()) * 12)) : (monthStats.hours - getNorm(currentMonth.getFullYear(), currentMonth.getMonth()) > 0 ? "+" : "") + (monthStats.hours - getNorm(currentMonth.getFullYear(), currentMonth.getMonth()))} ч.
-                  </span>
-                </div>
+                {((viewMode === 'year' && yearData.totalNorm !== null) || (viewMode === 'month' && getNorm(currentMonth.getFullYear(), currentMonth.getMonth()) !== null)) && (
+                  <>
+                    <div className="w-px h-8 bg-slate-200 hidden sm:block" />
+                    <div className="flex flex-col items-center">
+                      <span className="text-[10px] text-slate-500 uppercase font-semibold mb-0.5">Переработка</span>
+                      <span className={`font-bold ${(viewMode === 'year' ? yearData.totalHours - (yearData.totalNorm || 0) : monthStats.hours - (getNorm(currentMonth.getFullYear(), currentMonth.getMonth()) || 0)) > 0 ? "text-rose-600" : "text-emerald-600"}`}>
+                        {viewMode === 'year' ? (yearData.totalHours - (yearData.totalNorm || 0) > 0 ? "+" : "") + (yearData.totalHours - (yearData.totalNorm || 0)) : (monthStats.hours - (getNorm(currentMonth.getFullYear(), currentMonth.getMonth()) || 0) > 0 ? "+" : "") + (monthStats.hours - (getNorm(currentMonth.getFullYear(), currentMonth.getMonth()) || 0))} ч.
+                      </span>
+                    </div>
+                  </>
+                )}
                 <div className="w-px h-8 bg-slate-200 hidden sm:block" />
                 <div className="flex flex-col items-center">
                   <span className="text-[10px] text-slate-500 uppercase font-semibold mb-0.5">{viewMode === 'year' ? "Смен за год" : "Смен"}</span>

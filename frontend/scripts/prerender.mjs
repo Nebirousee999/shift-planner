@@ -1,7 +1,4 @@
 // frontend/scripts/prerender.mjs
-// Пререндер статических страниц (лендинг + статьи) через современный Puppeteer.
-// Запускается автоматически после vite build.
-
 import fs from "fs";
 import puppeteer from "puppeteer";
 import { createServer } from "http";
@@ -13,14 +10,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
 const DIST = join(ROOT, "dist");
 
-// ─── 1. Извлекаем слаги статей из blogData.ts ───
 const blogDataSrc = await readFile(join(ROOT, "src", "data", "blogData.ts"), "utf8");
 const slugs = [...blogDataSrc.matchAll(/slug:\s*["']([^"']+)["']/g)].map(m => m[1]);
-const routes = [...slugs.map((s) => `/blog/${s}`), "/blog", "/"];
-console.log(`
-[prerender] Routes to prerender: ${routes.length}`);
+const routes = ["/", "/blog", ...slugs.map((s) => `/blog/${s}`)];
+console.log(`\n[prerender] Routes to prerender: ${routes.length}`);
 
-// ─── 2. Простой статический сервер для dist/ ───
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -41,24 +35,27 @@ const MIME = {
 const server = createServer(async (req, res) => {
   try {
     const pathname = decodeURIComponent((req.url || "/").split("?")[0]);
-    let filePath = join(DIST, pathname);
+    const ext = extname(pathname).toLowerCase();
 
-    const isDir = await stat(filePath).then(s => s.isDirectory()).catch(() => false);
-    if (isDir) filePath = join(filePath, "index.html");
-
-    const exists = await stat(filePath).then(() => true).catch(() => false);
-    let content;
-    if (exists) {
-      content = await readFile(filePath);
-    } else if (!extname(pathname)) {
-      content = await readFile(join(DIST, "index.html")); // SPA-каркас для маршрутов без файла
-    } else {
+    // Ассеты (js, css, svg, шрифты) — отдаём как есть
+    if (ext) {
+      const filePath = join(DIST, pathname);
+      try {
+        const s = await stat(filePath);
+        if (s.isFile()) {
+          const content = await readFile(filePath);
+          res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+          res.end(content);
+          return;
+        }
+      } catch {}
       res.writeHead(404); res.end("Not found"); return;
     }
 
-    const ext = extname(filePath).toLowerCase();
-    res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
-    res.end(content);
+    // Все SPA-маршруты (без расширения) — отдаём чистый SPA-каркас
+    const shell = await readFile(join(DIST, "spa-shell.html"));
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(shell);
   } catch (e) {
     console.error("[prerender] Server error:", e);
     res.writeHead(500); res.end("Internal error");
@@ -72,7 +69,6 @@ await new Promise((resolve, reject) => {
 const port = server.address().port;
 console.log(`[prerender] Static server: http://127.0.0.1:${port}`);
 
-// Сохраняем чистую SPA-заглушку ДО перезаписи index.html лендингом.
 try {
   await copyFile(join(DIST, "index.html"), join(DIST, "spa-shell.html"));
   console.log("[prerender] SPA shell saved: dist/spa-shell.html");
@@ -80,7 +76,6 @@ try {
   console.warn("[prerender] Не удалось сохранить spa-shell.html:", e.message);
 }
 
-// ─── 3. Puppeteer ───
 const getBrowserPath = () => {
   const localAppData = process.env.LOCALAPPDATA || "";
   const paths = [
@@ -92,7 +87,6 @@ const getBrowserPath = () => {
     "C:\\Program Files (x86)\\Yandex\\YandexBrowser\\Application\\browser.exe",
     localAppData ? localAppData + "\\Yandex\\YandexBrowser\\Application\\browser.exe" : ""
   ];
-  
   for (const p of paths) {
     if (p && fs.existsSync(p)) return p;
   }
@@ -108,28 +102,6 @@ const browser = await puppeteer.launch({
   executablePath: execPath,
   args: ['--disable-extensions', '--no-sandbox', '--disable-setuid-sandbox']
 });
-const makePage = async () => {
-  const p = await browser.newPage();
-  await p.setViewport({ width: 1280, height: 800 });
-  await p.setExtraHTTPHeaders({ "Accept-Language": "ru-RU,ru;q=0.9" });
-  try { await p.setBypassServiceWorker(true); } catch (e) {
-    console.warn("[prerender] SW bypass недоступен:", e.message);
-  }
-  await p.setRequestInterception(true);
-  p.on("request", (req) => {
-    req.url().startsWith("http://127.0.0.1:") ? req.continue() : req.abort();
-  });
-  p.on("pageerror", (e) =>
-    console.error(`[pageerror] ${e.message}\n${(e.stack || "").split("\n").slice(0, 5).join("\n")}`)
-  );
-  p.on("framenavigated", (f) => console.log(`[nav] → ${f.url()}`));
-  p.on('console', (m) => {
-    if (m.type() === 'error') console.error(`[prerender] console.error:`, m.text());
-  });
-  return p;
-};
-
-let errors = 0;
 
 const baseHtmlTemplate = await readFile(join(DIST, "spa-shell.html"), "utf8");
 
@@ -140,26 +112,31 @@ function injectIntoRoot(template, html) {
   return template.slice(0, at) + html + template.slice(at);
 }
 
-const showRoot = (s, route, label) => {
-  const i = s.indexOf('<div id="root">');
-  console.log(`[prerender] ${route} [${label}]: len=${s.length}, root: ${JSON.stringify(s.slice(i, i + 60))}`);
-};
+let errors = 0;
 
 for (const route of routes) {
-  const page = await makePage();
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 800 });
+  await page.setExtraHTTPHeaders({ "Accept-Language": "ru-RU,ru;q=0.9" });
+  try { await page.setBypassServiceWorker(true); } catch (e) {}
+  
+  await page.setRequestInterception(true);
+  const BLOCK = [/mc\.yandex\.ru/, /google-analytics/, /googletagmanager/, /sw\.js$/, /registerSW\.js$/];
+  page.on("request", (req) => {
+    if (BLOCK.some(re => re.test(req.url()))) return req.abort();
+    req.continue();
+  });
+
   const url = `http://127.0.0.1:${port}${route}`;
   console.log(`[prerender] Rendering ${route}...`);
 
   try {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-    try {
-      await page.waitForFunction(
-        () => (document.getElementById('root')?.innerHTML.length ?? 0) > 500,
-        { timeout: 20000 }
-      );
-    } catch {
-      console.warn(`[prerender] ${route}: контент не наполнился за 20 с`);
-    }
+    await page.waitForFunction(
+      () => (document.getElementById('root')?.innerHTML.length ?? 0) > 500,
+      { timeout: 20000 }
+    ).catch(() => console.warn(`[prerender] ${route}: контент не наполнился за 20 с`));
+    
     await new Promise((r) => setTimeout(r, 800));
 
     await page.evaluate(() => {
@@ -178,7 +155,6 @@ for (const route of routes) {
       setMeta('twitter:url', 'https://shift-planner.ru' + route);
     });
 
-    // Убираем баннеры и чат из DOM ДО извлечения HTML
     await page.evaluate(() => {
       document.querySelectorAll('.fixed.bottom-4, .fixed.bottom-6').forEach(el => el.remove());
     });
@@ -187,78 +163,21 @@ for (const route of routes) {
       const root = document.getElementById('root');
       return root ? root.innerHTML : '';
     });
-    
-    console.log(`[prerender] ${route}: rootHtml len=${rootHtml.length}, head=${JSON.stringify(rootHtml.slice(0, 80))}`);
-    if (!rootHtml) throw new Error(`[prerender] ${route}: rootHtml пустой — React не смонтировался`);
-    if (rootHtml.length < 300) throw new Error(`[prerender] ${route}: в root только заглушка (${rootHtml.length} байт) — не сохраняю`);
+
+    if (!rootHtml) throw new Error(`rootHtml пустой`);
+    if (rootHtml.length < 300) throw new Error(`root только заглушка (${rootHtml.length} байт)`);
 
     let finalHtml = injectIntoRoot(baseHtmlTemplate, rootHtml);
-    showRoot(finalHtml, route, "после вставки");
-
-    // Осталась только чистка http://127.0.0.1 и метрики-phono
     finalHtml = finalHtml.replace(/http:\/\/127\.0\.0\.1:\d+/g, "");
     finalHtml = finalHtml.replace(/<script[^>]*src="https:\/\/mc\.yandex\.ru\/metrika\/tag_phono\.js"[^>]*><\/script>/g, "");
-    
-    showRoot(finalHtml, route, "после чисток");
-
-    const ri = finalHtml.indexOf('<div id="root">');
-    if (finalHtml.slice(ri, ri + 21) === '<div id="root"></div>') {
-      throw new Error(`[prerender] ${route}: root пуст после всех чисток — битый файл не сохраняю`);
-    }
 
     const targetDir = route === "/" ? DIST : join(DIST, route);
     await mkdir(targetDir, { recursive: true });
     await writeFile(join(targetDir, "index.html"), finalHtml, "utf8");
     console.log(`[prerender]   ✓ saved: ${route}/index.html`);
   } catch (e) {
-    console.warn(`[prerender]   ↺ retry ${route} (${e.message})`);
-    try {
-      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-      try {
-        await page.waitForFunction(
-          () => (document.getElementById('root')?.innerHTML.length ?? 0) > 500,
-          { timeout: 30000 }
-        );
-      } catch {
-        console.warn(`[prerender] ${route}: контент не наполнился за 30 с (retry)`);
-      }
-      await new Promise((r) => setTimeout(r, 800));
-
-      // Убираем баннеры и чат из DOM ДО извлечения HTML
-      await page.evaluate(() => {
-        document.querySelectorAll('.fixed.bottom-4, .fixed.bottom-6').forEach(el => el.remove());
-      });
-
-      const rootHtml = await page.evaluate(() => {
-        const root = document.getElementById('root');
-        return root ? root.innerHTML : '';
-      });
-      
-      console.log(`[prerender] ${route}: rootHtml len=${rootHtml.length}, head=${JSON.stringify(rootHtml.slice(0, 80))}`);
-      if (!rootHtml) throw new Error(`[prerender] ${route}: rootHtml пустой на retry — React не смонтировался`);
-      if (rootHtml.length < 300) throw new Error(`[prerender] ${route}: в root только заглушка на retry (${rootHtml.length} байт) — не сохраняю`);
-
-      let finalHtml = injectIntoRoot(baseHtmlTemplate, rootHtml);
-      showRoot(finalHtml, route, "после вставки (retry)");
-
-      finalHtml = finalHtml.replace(/http:\/\/127\.0\.0\.1:\d+/g, "");
-      finalHtml = finalHtml.replace(/<script[^>]*src="https:\/\/mc\.yandex\.ru\/metrika\/tag_phono\.js"[^>]*><\/script>/g, "");
-
-      showRoot(finalHtml, route, "после чисток (retry)");
-
-      const ri = finalHtml.indexOf('<div id="root">');
-      if (finalHtml.slice(ri, ri + 21) === '<div id="root"></div>') {
-        throw new Error(`[prerender] ${route}: root пуст после всех чисток на retry — битый файл не сохраняю`);
-      }
-
-      const targetDir = route === "/" ? DIST : join(DIST, route);
-      await mkdir(targetDir, { recursive: true });
-      await writeFile(join(targetDir, "index.html"), finalHtml, "utf8");
-      console.log(`[prerender]   ✓ saved on retry: ${route}/index.html`);
-    } catch (e2) {
-      console.error(`[prerender]   ✗ error on ${route}:`, e2.message);
-      errors++;
-    }
+    console.error(`[prerender]   ✗ error on ${route}:`, e.message);
+    errors++;
   } finally {
     await page.close();
   }
@@ -268,9 +187,7 @@ await browser.close();
 server.close();
 
 if (errors > 0) {
-  console.warn(`\n[prerender] Completed with ${errors} error(s). Проверьте логи.`);
+  console.warn(`\n[prerender] Completed with ${errors} error(s).`);
+} else {
+  console.log("\n[prerender] ✅ Complete. All routes saved.");
 }
-// Всегда завершаем с кодом 0, чтобы сборка не падала
-process.exit(0);
-
-console.log("\n[prerender] ✅ Complete. All routes saved.");

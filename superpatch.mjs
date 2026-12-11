@@ -1,82 +1,88 @@
 // superpatch.mjs
-// Задача: Обновить панель калькулятора (убрать кнопку Excel, изменить тексты).
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+// Правка: Добавление ссылки на хаб норм на лендинг и проверка ссылки в калькуляторе.
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const file = "frontend/src/pages/CalculatorPage.tsx";
-const fullPath = path.join(__dirname, file);
+import { readFileSync, writeFileSync, existsSync } from "fs";
+import { resolve } from "path";
 
-if (!fs.existsSync(fullPath)) {
-  console.error(`[FATAL] файл не найден: ${file}`);
-  process.exit(1);
+const normalizeLF = (s) => s.replace(/\r\n/g, "\n");
+
+function patchFile(relPath, replacements) {
+  const filePath = resolve(process.cwd(), relPath);
+  if (!existsSync(filePath)) {
+    console.error(`✗ Файл не найден: ${relPath}`);
+    process.exit(1);
+  }
+
+  const raw = readFileSync(filePath, "utf8");
+  const hadCRLF = raw.includes("\r\n");
+  let content = normalizeLF(raw);
+  let applied = 0;
+
+  for (const [from, to] of replacements) {
+    const fromN = normalizeLF(from);
+    const toN = normalizeLF(to);
+    if (!content.includes(fromN)) {
+      console.error(`✗ Паттерн не найден в ${relPath}:`);
+      console.error("---");
+      console.error(from);
+      console.error("---");
+      process.exit(1);
+    }
+    content = content.replace(fromN, toN);
+    applied++;
+  }
+
+  const finalContent = hadCRLF ? content.replace(/\n/g, "\r\n") : content;
+  writeFileSync(filePath, finalContent, "utf8");
+  console.log(`✓ ${relPath} — применено замен: ${applied}`);
 }
 
-let content = fs.readFileSync(fullPath, "utf8");
-const original = content;
-const eol = content.includes("\r\n") ? "\r\n" : "\n";
-content = content.replace(/\r\n/g, "\n");
+// ─── 1. ЛЕНДИНГ: Ссылка на хаб в блоке популярных графиков ─────────────
+patchFile("frontend/src/pages/LandingPage.tsx", [
+  [
+    `              <a 
+                href="/grafik-na-2027/" 
+                className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
+              >
+                Графики на 2027 год
+              </a>`,
+    `              <a 
+                href="/grafik-na-2027/" 
+                className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm"
+              >
+                Графики на 2027 год
+              </a>
+              <a 
+                href="/norma-rabochego-vremeni/" 
+                className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:text-brand-600 hover:border-brand-300 transition-colors shadow-sm font-semibold"
+              >
+                Норма рабочего времени по месяцам
+              </a>`
+  ]
+]);
 
-let applied = 0;
+// ─── 2. КАЛЬКУЛЯТОР: Ссылка на месяц в блоке статистики ─────────────
+patchFile("frontend/src/pages/CalculatorPage.tsx", [
+  [
+    `                    <div className="flex flex-col items-center">
+                      <span className="text-[10px] text-slate-500 uppercase font-semibold mb-0.5">Норма</span>
+                      <span className="font-bold text-slate-900">{viewMode === 'year' ? yearData.totalNorm : getNorm(currentMonth.getFullYear(), currentMonth.getMonth())} ч.</span>
+                    </div>`,
+    `                    <div className="flex flex-col items-center">
+                      <span className="text-[10px] text-slate-500 uppercase font-semibold mb-0.5">Норма</span>
+                      {viewMode === 'year' ? (
+                        <span className="font-bold text-slate-900">{yearData.totalNorm} ч.</span>
+                      ) : (
+                        <a 
+                          href={\`/norma-rabochego-vremeni/\${["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentyabr", "oktyabr", "noyabr", "dekabr"][currentMonth.getMonth()]}-\${currentMonth.getFullYear()}/\`}
+                          className="font-bold text-brand-600 hover:underline hover:text-brand-700 transition-colors"
+                          title="Подробнее о норме часов и календаре"
+                        >
+                          {getNorm(currentMonth.getFullYear(), currentMonth.getMonth())} ч.
+                        </a>
+                      )}
+                    </div>`
+  ]
+]);
 
-// 1. Заменяем блок кнопок (убираем "Скачать Excel", делаем кнопку "Скачать график на почту")
-const oldButtons = `                <button
-                  disabled={isDownloading}
-                  onClick={() => { trackOnce("calc_download_excel_click"); void downloadExcel(); }}
-                  className="inline-flex items-center gap-2 bg-brand-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-brand-700 shadow-sm transition-all w-full xl:w-auto justify-center"
-                >
-                  {isDownloading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />} Скачать Excel
-                </button>
-                {!isRealUser && (
-                  <button
-                    onClick={() => { trackOnce("calc_open_save_form_click"); setIsSaving(true); }}
-                    className="text-sm font-medium text-slate-500 hover:text-brand-600 underline decoration-slate-300 underline-offset-4 transition-colors"
-                  >
-                    Или сохраните график в аккаунте
-                  </button>
-                )}`;
-
-const newButtons = `                {!isRealUser && (
-                  <button
-                    onClick={() => { trackOnce("calc_open_save_form_click"); setIsSaving(true); }}
-                    className="inline-flex items-center gap-2 bg-brand-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-brand-700 shadow-sm transition-all w-full xl:w-auto justify-center"
-                  >
-                    <Mail className="w-5 h-5" /> Скачать график на почту
-                  </button>
-                )}`;
-
-if (content.includes(oldButtons)) {
-  content = content.split(oldButtons).join(newButtons);
-  applied++;
-}
-
-// 2. Меняем текст над формой ввода почты
-const oldText = `              <p className="text-sm text-slate-700 max-w-3xl animate-fade-in font-medium">
-                Напишите email, чтобы мы привязали все смены к вашей почте на сайте и прислали на почту файл эксель со сменами.
-              </p>`;
-
-const newText = `              <p className="text-sm text-slate-700 max-w-3xl animate-fade-in font-medium">
-                Пришлём график в Excel на почту и сохраним его в вашем календаре на сайте.
-              </p>`;
-
-if (content.includes(oldText)) {
-  content = content.split(oldText).join(newText);
-  applied++;
-}
-
-// 3. Меняем текст кнопки отправки
-const oldBtnText = `                  {loading ? "Сохранение..." : "Сохранить в аккаунте"}`;
-const newBtnText = `                  {loading ? "Отправка..." : "Прислать график"}`;
-
-if (content.includes(oldBtnText)) {
-  content = content.split(oldBtnText).join(newBtnText);
-  applied++;
-}
-
-if (content !== original.replace(/\r\n/g, "\n")) {
-  fs.writeFileSync(fullPath, content.replace(/\n/g, eol), "utf8");
-  console.log(`\n[SAVE] ${file} — обновлены тексты и кнопки (применено правок: ${applied})`);
-} else {
-  console.log(`\n[NOOP] без изменений (возможно, тексты уже обновлены)`);
-}
+console.log("\nПравка применена успешно.");

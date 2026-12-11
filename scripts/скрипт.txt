@@ -1,0 +1,5 @@
+cd frontend
+npm run build
+
+
+node scripts/generate-grafik-pages.mjs

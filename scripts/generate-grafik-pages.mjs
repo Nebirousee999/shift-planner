@@ -5,8 +5,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+import { getNorm, getHolidays } from "../frontend/src/lib/prodCalendar.js";
 const OUT = path.join(here, "..", "frontend", "public");
 const DOMAIN = "https://shift-planner.ru";
+const iso = (d) => d.toISOString().slice(0, 10);
+
+const STATUTORY_HOLIDAYS = [
+  "01-01", "01-02", "01-03", "01-04", "01-05", "01-06", "01-07", "01-08",
+  "02-23", "03-08", "05-01", "05-09", "06-12", "11-04"
+];
 
 const now = new Date();
 const YEAR = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
@@ -29,6 +36,7 @@ if (fs.existsSync(blogDataPath)) {
 console.log("Found blog posts:", blogPosts.length);
 
 const MONTHS = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+const MONTHS_GEN = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentyabr", "oktyabr", "noyabr", "dekabr"];
 const DOW = ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 
 const PATTERNS = [
@@ -433,6 +441,9 @@ function pageHtml(p) {
   <footer>
     <div style="font-size:12px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.08em;margin-bottom:14px">Другие графики смен</div>
     <div class="chips">${others}</div>
+    <div style="margin-top:20px; font-size:12px; color:#94a3b8;">
+      <a href="/norma-rabochego-vremeni-${MONTHS_GEN[new Date().getMonth()]}-${YEAR}/" style="color:#2563eb; text-decoration:none;">Норма рабочего времени в этом месяце →</a>
+    </div>
   </footer>
 </main>
 </body>
@@ -456,11 +467,493 @@ for (const p of PATTERNS) {
   console.log(`OK  /${p.slug}/  (${p.cycle || 'content'}, ${kindLabel})`);
 }
 
+// ── Генерация страниц НОРМ ──
+const NORM_YEARS = [2026, 2027];
+
+for (const year of NORM_YEARS) {
+  for (let m = 0; m < 12; m++) {
+    const monthName = MONTHS[m];
+    const monthSlug = MONTHS_GEN[m];
+    const norm40 = getNorm(year, m);
+    if (norm40 === null) continue;
+    const norm36 = getNorm(year, m, 36);
+    const norm24 = getNorm(year, m, 24);
+    
+    // Считаем рабочие дни (без выходных и праздников)
+    const off = new Set(getHolidays(year));
+    let workDays = 0;
+    const daysInMonth = new Date(year, m + 1, 0).getDate();
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateStr = `${year}-${String(m+1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const dow = new Date(Date.UTC(year, m, d)).getUTCDay();
+      if (dow === 0 || dow === 6) continue;
+      if (off.has(dateStr)) continue;
+      workDays++;
+    }
+
+    const normHtml = `<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Норма рабочего времени в ${monthName.toLowerCase()} ${year} года: ${norm40} часов — сколько рабочих дней</title>
+<meta name="description" content="Норма часов в ${monthName.toLowerCase()} ${year}: ${norm40} ч при 40-часовой неделе, ${norm36} ч при 36-часовой, ${norm24} ч при 24-часовой. Рабочих дней: ${workDays}. Производственный календарь с праздниками и сокращёнными днями.">
+<link rel="canonical" href="https://shift-planner.ru/norma-rabochego-vremeni-${monthSlug}-${year}/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'PT Sans','Segoe UI',Arial,sans-serif; background:#f8fafc; color:#0f172a; line-height:1.55; }
+  .wrap { max-width:860px; margin:0 auto; padding:0 16px; }
+  header { background:#fff; border-bottom:1px solid #e2e8f0; padding:14px 0; }
+  header .wrap { display:flex; justify-content:space-between; align-items:center; }
+  .logo { font-weight:700; font-size:17px; }
+  .crumbs { font-size:12px; color:#94a3b8; padding:14px 0 0; }
+  .crumbs a { color:#94a3b8; text-decoration:none; }
+  .crumbs a:hover { color:#2563eb; }
+  h1 { font-size:26px; line-height:1.25; margin:8px 0 4px; }
+  .lead { color:#475569; font-size:15px; }
+  .top-row { display:flex; gap:20px; margin-top:24px; align-items:stretch; flex-wrap:wrap; }
+  .info-col { flex:1 1 300px; background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:26px; display:flex; flex-direction:column; justify-content:center; }
+  .calendar-col { flex:2 1 400px; background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:24px; }
+  .big { font-size:64px; font-weight:700; color:#059669; line-height:1; white-space:nowrap; margin-bottom:16px; }
+  .big small { font-size:22px; font-weight:400; color:#059669; }
+  .facts { display:flex; flex-direction:column; gap:10px; font-size:15px; margin-bottom:20px; color:#334155; }
+  .facts b { color:#0f172a; }
+  .cta-btn { display:inline-flex; align-items:center; justify-content:center; background:#2563eb; color:#fff; padding:14px 28px; border-radius:12px; font-weight:700; font-size:16px; text-decoration:none; transition:background .2s; text-align:center; width:100%; }
+  .cta-btn:hover { background:#1d4ed8; text-decoration:none; }
+  .widget { background:#fff; border:2px solid #059669; border-radius:18px; padding:22px; margin-top:22px; }
+  .widget h2 { font-size:19px; margin-bottom:4px; }
+  .widget p.sub { font-size:14px; color:#475569; margin-bottom:14px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  input[type=number] { flex:1; min-width:160px; padding:11px 14px; border:1px solid #cbd5e1; border-radius:12px; font-size:15px; outline:none; }
+  input[type=number]:focus { border-color:#059669; }
+  .btn { background:#059669; color:#fff; border:0; padding:11px 20px; border-radius:12px; font-weight:700; font-size:15px; cursor:pointer; text-decoration:none; display:inline-block; }
+  .verdict { margin-top:12px; padding:12px 16px; border-radius:12px; font-size:15px; font-weight:700; display:none; }
+  .over { background:#fef2f2; color:#b91c1c; }
+  .under { background:#ecfdf5; color:#047857; }
+  .mailform { margin-top:12px; display:none; gap:10px; flex-wrap:wrap; }
+  .mailform input { flex:2; min-width:180px; padding:11px 14px; border:1px solid #cbd5e1; border-radius:12px; font-size:15px; outline:none; }
+  h2.sec { font-size:21px; margin:34px 0 10px; }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid #e2e8f0; border-radius:14px; overflow:hidden; font-size:14px; }
+  th { background:#f1f5f9; text-align:left; padding:9px 12px; font-size:12px; text-transform:uppercase; color:#64748b; letter-spacing:.4px; }
+  td { padding:8px 12px; border-top:1px solid #f1f5f9; }
+  td a { color:#0f172a; text-decoration:none; font-weight:500; display:block; margin:-8px -12px; padding:8px 12px; }
+  td a:hover { color:#2563eb; background:#f8fafc; }
+  .cur { background:#ecfdf5; font-weight:700; }
+  .cur a { color:#065f46; }
+  .info { background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:20px; margin-top:22px; font-size:14px; color:#334155; }
+  .info b.t { display:block; font-size:16px; color:#0f172a; margin-bottom:6px; }
+  footer { margin-top:36px; border-top:1px solid #e2e8f0; padding:18px 0 30px; font-size:12px; color:#94a3b8; }
+  .calendar { background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:16px; margin-top:22px; }
+  .cal-row { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; text-align:center; margin-bottom:4px; }
+  .cal-dow { font-size:11px; font-weight:700; color:#94a3b8; padding:4px 0; }
+  .cal-cell { aspect-ratio:1; display:flex; align-items:center; justify-content:center; border-radius:6px; font-size:13px; font-weight:500; position:relative; border:1px solid transparent; }
+  .cal-empty { background:transparent; }
+  .cal-weekend { color:#dc2626; background:#fef2f2; }
+  .cal-holiday { background: repeating-linear-gradient(45deg, #fee2e2, #fee2e2 4px, #fecaca 4px, #fecaca 8px) !important; color:#991b1b; font-weight:700; border-color:#fca5a5; }
+  .cal-short { color:#b45309; font-weight:700; }
+  .cal-note { font-size:12px; color:#64748b; margin-top:10px; display:flex; gap:16px; flex-wrap:wrap; }
+  .cal-dot { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:middle; }
+  .pager { display:flex; justify-content:space-between; margin-top:20px; font-size:14px; }
+  .pager a { color:#2563eb; text-decoration:none; }
+  .pager a:hover { text-decoration:underline; }
+</style>
+</head>
+<body>
+<header><div class="wrap"><a href="/" class="logo">Планировщик смен</a><a href="/calc?month=${year}-${String(m+1).padStart(2, '0')}" style="font-size:13px;color:#0d9488;">Открыть калькулятор</a></div></header>
+<div class="wrap">
+  <div class="crumbs"><a href="/">Главная</a> → <a href="/norma-rabochego-vremeni/">Норма рабочего времени</a> → <a href="/norma-rabochego-vremeni-${year}/">${year}</a> → ${monthName} ${year}</div>
+  <h1>Норма рабочего времени в ${monthName.toLowerCase()} ${year} года</h1>
+  <p class="lead">Норма часов в ${monthName.toLowerCase()} ${year} — <b>${norm40} ч</b> при 40-часовой неделе. Рабочих дней: ${workDays}. Ниже — таблица по месяцам и календарь с праздниками.</p>
+  
+  <div class="top-row">
+    <div class="info-col">
+      <div class="big">${norm40}<small> ч.</small></div>
+      <div class="facts">
+        <div><b>Рабочих дней:</b> ${workDays}</div>
+        <div><b>36-часовая неделя:</b> ${norm36} ч.</div>
+        <div><b>24-часовая неделя:</b> ${norm24} ч.</div>
+      </div>
+      <a href="/calc?month=${year}-${String(m+1).padStart(2, '0')}" class="cta-btn">Рассчитать свой график →</a>
+    </div>
+    <div class="calendar-col">
+      <div class="cal-row"><div class="cal-dow">Пн</div><div class="cal-dow">Вт</div><div class="cal-dow">Ср</div><div class="cal-dow">Чт</div><div class="cal-dow">Пт</div><div class="cal-dow">Сб</div><div class="cal-dow">Вс</div></div>
+      <div class="cal-row">
+        ${(() => {
+          let startDow = (new Date(year, m, 1).getDay() + 6) % 7;
+          let cells = "";
+          for (let i = 0; i < startDow; i++) cells += '<div class="cal-cell cal-empty"></div>';
+          const daysInMonth = new Date(year, m + 1, 0).getDate();
+          const off = new Set(getHolidays(year));
+          const stdHol = new Set(STATUTORY_HOLIDAYS.map(md => `${year}-${md}`));
+          for (let d = 1; d <= daysInMonth; d++) {
+            const dateStr = `${year}-${String(m+1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const dow = new Date(Date.UTC(year, m, d)).getUTCDay();
+            const isHoliday = off.has(dateStr);
+            const nextDayStr = new Date(Date.UTC(year, m, d + 1)).toISOString().slice(0, 10);
+            const isShort = stdHol.has(nextDayStr) && dow !== 0 && dow !== 6;
+            let cls = "cal-cell";
+            if (dow === 0 || dow === 6) cls += " cal-weekend";
+            if (isHoliday) cls += " cal-holiday";
+            if (isShort) cls += " cal-short";
+            cells += `<div class="${cls}">${d}${isShort ? '*' : ''}</div>`;
+          }
+          return cells;
+        })()}
+      </div>
+      <div class="cal-note">
+        <span><span class="cal-dot" style="background: repeating-linear-gradient(45deg, #fee2e2, #fee2e2 4px, #fecaca 4px, #fecaca 8px);"></span>Праздничный выходной</span>
+        <span><span class="cal-dot" style="background:#fef2f2; border:1px solid #fca5a5;"></span>Выходной (сб/вс)</span>
+        <span><b>*</b> — сокращённый на 1 час день</span>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="sec">Сколько рабочих дней в ${monthName.toLowerCase()} ${year}</h2>
+  <p>В ${monthName.toLowerCase()} ${year} — <b>${workDays} рабочих дней</b> и ${daysInMonth - workDays} выходных/праздничных. Праздники и переносы учитываются по производственному календарю ${year} года.</p>
+
+  <h2 class="sec">Норма при 36- и 24-часовой неделе</h2>
+  <p>При 36-часовой рабочей неделе норма в ${monthName.toLowerCase()} ${year} — <b>${norm36} ч</b>, при 24-часовой — <b>${norm24} ч</b>. В сокращённые предпраздничные дни норма уменьшается на 1 час независимо от длины недели.</p>
+
+  <div class="widget" id="widget">
+    <h2>Проверьте свою переработку</h2>
+    <p class="sub">Введите отработанные часы — сравним с нормой ${norm40} ч.</p>
+    <div class="row">
+      <input type="number" id="hrs" placeholder="Например, ${norm40 + 8}" oninput="calc()">
+      <div id="verdict" class="verdict"></div>
+    </div>
+    <div class="mailform" id="mailform">
+      <a href="/calc?month=${year}-${String(m+1).padStart(2, '0')}" class="btn">Составить график без переработок →</a>
+    </div>
+  </div>
+  
+  <h2 class="sec">Норма рабочего времени по месяцам ${year}</h2>
+  <table id="normTable">
+    <tr><th>Месяц</th><th>40 ч/нед</th><th>36 ч/нед</th><th>24 ч/нед</th></tr>
+    ${MONTHS.map((mn, i) => {
+      const n40 = getNorm(year, i);
+      if (n40 === null) return '';
+      const n36 = getNorm(year, i, 36);
+      const n24 = getNorm(year, i, 24);
+      return `<tr data-month="${i + 1}"><td><a href="/norma-rabochego-vremeni-${MONTHS_GEN[i]}-${year}/">${mn}</a></td><td>${n40}</td><td>${n36}</td><td>${n24}</td></tr>`;
+    }).join('')}
+  </table>
+
+  <div class="pager">
+    ${m > 0 
+      ? `<a href="/norma-rabochego-vremeni-${MONTHS_GEN[m-1]}-${year}/">← Норма в ${MONTHS[m-1].toLowerCase()} ${year}</a>`
+      : `<a href="/norma-rabochego-vremeni-${MONTHS_GEN[11]}-${year-1}/">← Норма в декабре ${year-1}</a>`}
+    ${m < 11 
+      ? `<a href="/norma-rabochego-vremeni-${MONTHS_GEN[m+1]}-${year}/">Норма в ${MONTHS[m+1].toLowerCase()} ${year} →</a>`
+      : `<a href="/norma-rabochego-vremeni-${MONTHS_GEN[0]}-${year+1}/">Норма в январе ${year+1} →</a>`}
+  </div>
+
+  <div class="info"><span class="t">Как считается норма</span>
+    Норма исчисляется по расчётному графику пятидневной недели (приказ Минздравсоцразвития № 588н). Накануне нерабочих праздничных дней рабочий день сокращается на час (ст. 95 ТК РФ).</div>
+  <div class="info"><span class="t">Для сменных графиков</span>
+    Норма не делится на смены. Сравнивайте фактические часы с месячной нормой за учётный период (ст. 104 ТК РФ). <a href="/calc?month=${year}-${String(m+1).padStart(2, '0')}" style="color:#0d9488; font-weight:bold;">Калькулятор</a> сам посчитает переработку.</div>
+  <footer>Источник: производственный календарь на ${year} год.</footer>
+</div>
+<script>
+  function calc(){
+    const v = parseFloat(document.getElementById('hrs').value);
+    const vEl = document.getElementById('verdict');
+    const mEl = document.getElementById('mailform');
+    if (isNaN(v)) { vEl.style.display='none'; mEl.style.display='none'; return; }
+    const d = Math.round((v - ${norm40})*10)/10;
+    vEl.style.display='block';
+    mEl.style.display='flex';
+    if (d > 0) { vEl.className='verdict over'; vEl.textContent='Переработка +' + d + ' ч.'; }
+    else { vEl.className='verdict under'; vEl.textContent='До нормы осталось ' + Math.abs(d) + ' ч.'; }
+  }
+  
+  (function() {
+    const now = new Date();
+    if (now.getFullYear() === ${year}) {
+      const curMonth = now.getMonth() + 1;
+      const row = document.querySelector('tr[data-month="' + curMonth + '"]');
+      if (row) row.classList.add("cur");
+    }
+  })();
+</script>
+</body>
+</html>`;
+    const dir = path.join(OUT, `norma-rabochego-vremeni-${monthSlug}-${year}`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "index.html"), normHtml);
+    console.log(`OK  /norma-rabochego-vremeni-${monthSlug}-${year}/`);
+  }
+}
+
+
+// ── Генерация хаба и годовых страниц ──
+
+function getYearStats(year) {
+  let totalNorm = 0;
+  let totalWorkDays = 0;
+  let totalShortDays = 0;
+  for (let m = 0; m < 12; m++) {
+    const n = getNorm(year, m);
+    if (n === null) return null;
+    totalNorm += n;
+    const off = new Set(getHolidays(year));
+    const daysInMonth = new Date(year, m + 1, 0).getDate();
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateStr = `${year}-${String(m+1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const dow = new Date(Date.UTC(year, m, d)).getUTCDay();
+      if (dow === 0 || dow === 6) continue;
+      if (off.has(dateStr)) continue;
+      totalWorkDays++;
+    }
+  }
+  const statutory = new Set(STATUTORY_HOLIDAYS.map(md => `${year}-${md}`));
+  const off = new Set(getHolidays(year));
+  for (const h of statutory) {
+    let cur = new Date(h + "T00:00:00Z");
+    cur.setUTCDate(cur.getUTCDate() - 1);
+    while (cur.getUTCDay() === 0 || cur.getUTCDay() === 6) {
+      cur.setUTCDate(cur.getUTCDate() - 1);
+    }
+    const s = iso(cur);
+    if (off.has(s) || statutory.has(s)) continue;
+    if (cur.getUTCFullYear() === year) totalShortDays++;
+  }
+  return { totalNorm: Math.round(totalNorm * 10) / 10, totalWorkDays, totalShortDays };
+}
+
+const YEAR_STATS_2026 = getYearStats(2026);
+const YEAR_STATS_2027 = getYearStats(2027);
+
+const hubHtml = `<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Норма рабочего времени (часов) — 2026 и 2027, при 40, 36 и 24-часовой неделе</title>
+  <meta name="description" content="Норма часов в 2026 и 2027 году: сколько часов в неделю, месяц и год при 40-, 36- и 24-часовой рабочей неделе. Таблица по месяцам, производственный календарь, сокращённые дни.">
+  <link rel="canonical" href="https://shift-planner.ru/norma-rabochego-vremeni/">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <style>
+    :root { --green:#16a34a; --green-d:#15803d; --blue:#2563eb; --bg:#f8fafc; --card:#fff; --border:#e5e7eb; --text:#0f172a; --muted:#64748b; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Inter',system-ui,sans-serif; color:var(--text); background:var(--bg); line-height:1.6; }
+    .wrap { max-width:1080px; margin:0 auto; padding:0 20px; }
+    a { color:var(--blue); text-decoration:none; }
+    a:hover { text-decoration:underline; }
+    .crumbs { font-size:13px; color:var(--muted); padding:14px 0; }
+    .crumbs a { color:var(--muted); }
+    h1 { font-size:32px; line-height:1.25; margin:8px 0 12px; }
+    .lead { font-size:17px; color:var(--muted); max-width:720px; }
+    .lead b { color:var(--text); }
+    .cards3 { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin:28px 0; }
+    .stat { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:24px; }
+    .stat .num { font-size:40px; font-weight:800; color:var(--green); line-height:1.1; }
+    .stat .lbl { font-size:14px; color:var(--muted); margin-top:6px; }
+    section { margin:40px 0; }
+    h2 { font-size:24px; margin-bottom:14px; }
+    h3 { font-size:18px; margin:20px 0 8px; }
+    table { width:100%; border-collapse:collapse; background:var(--card); border-radius:12px; overflow:hidden; font-size:15px; }
+    th, td { padding:12px 16px; border-bottom:1px solid var(--border); text-align:left; }
+    thead th { background:#f1f5f9; font-size:12px; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); }
+    tr:last-child td { border-bottom:none; }
+    td.num { text-align:right; font-variant-numeric:tabular-nums; }
+    .years { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    .year-card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:24px; }
+    .year-card .num { font-size:34px; font-weight:800; color:var(--green); }
+    .year-card .go { margin-top:12px; }
+    .btn { display:inline-block; background:var(--blue); color:#fff; font-weight:600; padding:14px 28px; border-radius:12px; }
+    .btn:hover { background:#1d4ed8; text-decoration:none; }
+    .btn.green { background:var(--green); }
+    .btn.green:hover { background:var(--green-d); }
+    .months { display:grid; grid-template-columns:repeat(6,1fr); gap:10px; }
+    .months a { display:block; background:var(--card); border:1px solid var(--border); border-radius:10px; padding:10px 8px; text-align:center; font-size:14px; color:var(--text); }
+    .months a:hover { border-color:var(--green); text-decoration:none; }
+    .months .yr { font-size:12px; color:var(--muted); }
+    .info { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:24px; }
+    .info p { margin:10px 0; }
+    .faq details { background:var(--card); border:1px solid var(--border); border-radius:12px; margin-bottom:10px; padding:14px 18px; }
+    .faq summary { font-weight:600; cursor:pointer; }
+    .faq details p { margin-top:10px; color:#334155; }
+    .cta-box { border:2px solid var(--green); border-radius:16px; padding:24px; background:var(--card); }
+    footer { margin-top:48px; padding:24px 0; color:var(--muted); font-size:14px; border-top:1px solid var(--border); }
+    @media (max-width:720px) {
+      .cards3 { grid-template-columns:1fr; }
+      .years { grid-template-columns:1fr; }
+      .months { grid-template-columns:repeat(3,1fr); }
+      h1 { font-size:24px; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="crumbs"><a href="/">Главная</a> → Норма рабочего времени</nav>
+  <h1>Норма рабочего времени: сколько часов в неделю, месяц и год</h1>
+  <p class="lead">Норма часов при 40-часовой рабочей неделе — <b>40 часов в неделю и 8 часов в день</b>. За 2026 год — <b>1970 часов</b>, за 2027 год — <b>1970 часов</b>. Ниже — точные таблицы по месяцам с учётом праздников и сокращённых дней.</p>
+  <div class="cards3">
+    <div class="stat"><div class="num">40 ч</div><div class="lbl">в неделю (по умолчанию по ТК)</div></div>
+    <div class="stat"><div class="num">176 ч</div><div class="lbl">в декабре 2026 года</div></div>
+    <div class="stat"><div class="num">1970 ч</div><div class="lbl">за 2026 год при 40-часовой неделе</div></div>
+  </div>
+  <div class="cta-box" style="margin:28px 0;">
+    <b>Сверьте свою выработку с нормой.</b> Введите свой график — калькулятор покажет часы, переработки и ночные доплаты.
+    <p style="margin-top:12px;"><a class="btn" href="/calc">Рассчитать свой график →</a></p>
+  </div>
+  <section>
+    <h2>Норма часов при 40, 36 и 24-часовой неделе</h2>
+    <table>
+      <thead><tr><th>Период</th><th class="num">40 ч/нед</th><th class="num">36 ч/нед</th><th class="num">24 ч/нед</th></tr></thead>
+      <tbody>
+        <tr><td>В день</td><td class="num">8 ч</td><td class="num">7,2 ч</td><td class="num">4,8 ч</td></tr>
+        <tr><td>В неделю</td><td class="num">40 ч</td><td class="num">36 ч</td><td class="num">24 ч</td></tr>
+        <tr><td>В месяц (среднее)</td><td class="num">≈164,2 ч</td><td class="num">≈147,7 ч</td><td class="num">≈98,5 ч</td></tr>
+        <tr><td>В год 2026</td><td class="num">1970 ч</td><td class="num">1772,8 ч</td><td class="num">1181,8 ч</td></tr>
+        <tr><td>В год 2027</td><td class="num">1970 ч</td><td class="num">1772,8 ч</td><td class="num">1181,8 ч</td></tr>
+      </tbody>
+    </table>
+    <p style="color:var(--muted); font-size:14px; margin-top:8px;">Среднее в месяц = годовая норма ÷ 12. Точная норма каждого месяца зависит от числа рабочих дней и сокращённых дней — смотрите таблицу ниже.</p>
+  </section>
+  <section>
+    <h2>Норма рабочего времени по месяцам</h2>
+    <div class="months">
+      ${MONTHS.map((mn, i) => `<a href="/norma-rabochego-vremeni-${MONTHS_GEN[i]}-2026/">${mn} <span class="yr">2026</span></a>`).join("")}
+      ${MONTHS.map((mn, i) => `<a href="/norma-rabochego-vremeni-${MONTHS_GEN[i]}-2027/">${mn} <span class="yr">2027</span></a>`).join("")}
+    </div>
+  </section>
+  <section>
+    <h2>Норма по годам</h2>
+    <div class="years">
+      <div class="year-card">
+        <div class="num">2026</div>
+        <p>${YEAR_STATS_2026.totalWorkDays} рабочих дней, ${YEAR_STATS_2026.totalShortDays} сокращённых.<br>Норма: <b>${YEAR_STATS_2026.totalNorm} часов</b> при 40-часовой неделе.</p>
+        <div class="go"><a href="/norma-rabochego-vremeni-2026/">Норма часов на 2026 год →</a></div>
+      </div>
+      <div class="year-card">
+        <div class="num">2027</div>
+        <p>${YEAR_STATS_2027.totalWorkDays} рабочих дней, ${YEAR_STATS_2027.totalShortDays} сокращённых.<br>Норма: <b>${YEAR_STATS_2027.totalNorm} часов</b> при 40-часовой неделе.</p>
+        <div class="go"><a href="/norma-rabochego-vremeni-2027/">Норма часов на 2027 год →</a></div>
+      </div>
+    </div>
+  </section>
+  <section class="info">
+    <h2>Как считается норма рабочего времени</h2>
+    <p>Норма исчисляется по графику пятидневной рабочей недели: продолжительность недели делится на 5 — это норма дня. Из неё исключаются выходные (суббота, воскресенье) и праздничные дни по ст. 112 ТК РФ, а рабочие дни, непосредственно предшествующие празднику, сокращаются на 1 час (ст. 95 ТК РФ).</p>
+    <p>Порядок расчёта норм установлен приказом Минздравсоцразвития России от 13.08.2009 № 588н. Перенос выходных, совпадающих с праздниками, утверждается ежегодным постановлением Правительства.</p>
+    <p>При 36-часовой неделе норма дня — 7,2 часа, при 24-часовой — 4,8 часа. Сокращённый день уменьшает норму на 1 час независимо от длины недели.</p>
+  </section>
+  <section class="info">
+    <h2>Норма при сменных графиках</h2>
+    <p>Если вы работаете по сменному графику, ваша фактическая выработка сравнивается с нормой производственного календаря — разница сверх нормы это переработка, которая оплачивается в повышенном размере (ст. 152 ТК РФ).</p>
+    <ul>
+      <li><a href="/grafik-2-2/">График 2/2</a> — выработка около 180 ч в месяц против нормы 168–184 ч;</li>
+      <li><a href="/grafik-sutki-cherez-troe/">Сутки через трое</a> — как считается норма при смене 24 часа;</li>
+      <li><a href="/grafik-5-2/">График 5/2</a> — стандартная пятидневка и её норма.</li>
+    </ul>
+  </section>
+  <section class="faq">
+    <h2>Частые вопросы</h2>
+    <details><summary>Какая норма часов в месяц при 40-часовой неделе?</summary>
+      <p>Норма считается по производственному календарю: 8 часов × число рабочих дней, минус 1 час в каждом сокращённом предпраздничном дне. В разные месяцы выходит от 120 (январь 2027) до 184 (июль 2026) часов.</p></details>
+    <details><summary>Сколько часов в год при 40-часовой неделе?</summary>
+      <p>В 2026 году — ${YEAR_STATS_2026.totalNorm} часов при ${YEAR_STATS_2026.totalWorkDays} рабочих днях, в 2027 году — ${YEAR_STATS_2027.totalNorm} часов при ${YEAR_STATS_2027.totalWorkDays} рабочих днях. Совпадение цифр не ошибка: количество рабочих дней в обоих годах одинаковое.</p></details>
+    <details><summary>Норма при 36-часовой и 24-часовой неделе</summary>
+      <p>7,2 и 4,8 часа в день соответственно. Годовые нормы — 1772,8 и 1181,8 часа. Сокращённые предпраздничные дни уменьшают норму на 1 час независимо от продолжительности недели.</p></details>
+    <details><summary>Какая норма при графике 2/2?</summary>
+      <p>Норма календаря применяется к вам так же, как и к пятидневке: всё, что выработано сверх неё, — переработка. При графике 2/2 за месяц выходит около 180 часов — обычно выше нормы. Сверить свой график можно в <a href="/calc">калькуляторе</a>.</p></details>
+  </section>
+  <section class="cta-box">
+    <b>Проверьте переработки за свой график.</b>
+    <p style="margin-top:10px;"><a class="btn green" href="/calc">Составить график без переработок →</a></p>
+  </section>
+  <footer>© Shift-Planner — сервис планирования сменных графиков. Норма рабочего времени рассчитана по производственному календарю с учётом постановлений Правительства о переносе выходных.</footer>
+</div>
+</body>
+</html>`;
+
+fs.mkdirSync(path.join(OUT, "norma-rabochego-vremeni"), { recursive: true });
+fs.writeFileSync(path.join(OUT, "norma-rabochego-vremeni", "index.html"), hubHtml);
+console.log("OK  /norma-rabochego-vremeni/");
+
+for (const year of [2026, 2027]) {
+  const stats = year === 2026 ? YEAR_STATS_2026 : YEAR_STATS_2027;
+  if (!stats) continue;
+  
+  const yearHtml = `<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Норма рабочего времени в ${year} году: ${stats.totalNorm} часов — таблица по месяцам</title>
+<meta name="description" content="Норма часов в ${year} году: ${stats.totalNorm} ч при 40-часовой неделе, ${stats.totalWorkDays} рабочих дней. Таблица по месяцам с праздниками и сокращёнными днями.">
+<link rel="canonical" href="https://shift-planner.ru/norma-rabochego-vremeni-${year}/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'PT Sans','Segoe UI',Arial,sans-serif; background:#f8fafc; color:#0f172a; line-height:1.55; }
+  .wrap { max-width:860px; margin:0 auto; padding:0 16px; }
+  header { background:#fff; border-bottom:1px solid #e2e8f0; padding:14px 0; }
+  header .wrap { display:flex; justify-content:space-between; align-items:center; }
+  .logo { font-weight:700; font-size:17px; }
+  .crumbs { font-size:12px; color:#94a3b8; padding:14px 0 0; }
+  .crumbs a { color:#94a3b8; text-decoration:none; }
+  .crumbs a:hover { color:#2563eb; }
+  h1 { font-size:26px; line-height:1.25; margin:8px 0 4px; }
+  .lead { color:#475569; font-size:15px; }
+  h2.sec { font-size:21px; margin:34px 0 10px; }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid #e2e8f0; border-radius:14px; overflow:hidden; font-size:14px; }
+  th { background:#f1f5f9; text-align:left; padding:9px 12px; font-size:12px; text-transform:uppercase; color:#64748b; letter-spacing:.4px; }
+  td { padding:8px 12px; border-top:1px solid #f1f5f9; }
+  td a { color:#0f172a; text-decoration:none; font-weight:500; display:block; margin:-8px -12px; padding:8px 12px; }
+  td a:hover { color:#2563eb; background:#f8fafc; }
+  .info { background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:20px; margin-top:22px; font-size:14px; color:#334155; }
+  .info b.t { display:block; font-size:16px; color:#0f172a; margin-bottom:6px; }
+  footer { margin-top:36px; border-top:1px solid #e2e8f0; padding:18px 0 30px; font-size:12px; color:#94a3b8; }
+</style>
+</head>
+<body>
+<header><div class="wrap"><a href="/" class="logo">Планировщик смен</a><a href="/calc" style="font-size:13px;color:#0d9488;">Открыть калькулятор</a></div></header>
+<div class="wrap">
+  <div class="crumbs"><a href="/">Главная</a> → <a href="/norma-rabochego-vremeni/">Норма рабочего времени</a> → ${year}</div>
+  <h1>Норма рабочего времени в ${year} году</h1>
+  <p class="lead">Норма часов в ${year} году — <b>${stats.totalNorm} часов</b> при 40-часовой неделе. Рабочих дней: ${stats.totalWorkDays}, сокращённых: ${stats.totalShortDays}. Ниже — таблица по месяцам.</p>
+  
+  <h2 class="sec">Норма по месяцам ${year} года</h2>
+  <table>
+    <tr><th>Месяц</th><th>40 ч/нед</th><th>36 ч/нед</th><th>24 ч/нед</th></tr>
+    ${MONTHS.map((mn, i) => {
+      const n40 = getNorm(year, i);
+      if (n40 === null) return '';
+      const n36 = getNorm(year, i, 36);
+      const n24 = getNorm(year, i, 24);
+      return `<tr><td><a href="/norma-rabochego-vremeni-${MONTHS_GEN[i]}-${year}/">${mn}</a></td><td>${n40}</td><td>${n36}</td><td>${n24}</td></tr>`;
+    }).join('')}
+  </table>
+  
+  <div class="info"><span class="t">Как считается норма</span>
+    Норма исчисляется по расчётному графику пятидневной недели (приказ Минздравсоцразвития № 588н). Накануне нерабочих праздничных дней рабочий день сокращается на час (ст. 95 ТК РФ).</div>
+  <div class="info"><span class="t">Для сменных графиков</span>
+    Норма не делится на смены. Сравнивайте фактические часы с месячной нормой за учётный период (ст. 104 ТК РФ). <a href="/calc">Калькулятор</a> сам посчитает переработку.</div>
+  <footer>Источник: производственный календарь на ${year} год.</footer>
+</div>
+</body>
+</html>`;
+  fs.mkdirSync(path.join(OUT, `norma-rabochego-vremeni-${year}`), { recursive: true });
+  fs.writeFileSync(path.join(OUT, `norma-rabochego-vremeni-${year}`, "index.html"), yearHtml);
+  console.log(`OK  /norma-rabochego-vremeni-${year}/`);
+}
+
 // ── Sitemap ──
 const urls = [
+  { loc: `${DOMAIN}/norma-rabochego-vremeni/`, pr: "0.9", freq: "monthly" },
+  { loc: `${DOMAIN}/norma-rabochego-vremeni-2026/`, pr: "0.8", freq: "yearly" },
+  { loc: `${DOMAIN}/norma-rabochego-vremeni-2027/`, pr: "0.8", freq: "yearly" },
   { loc: `${DOMAIN}/`, pr: "1.0", freq: "weekly" },
   { loc: `${DOMAIN}/calc`, pr: "0.9", freq: "weekly" },
   ...PATTERNS.map(p => ({ loc: `${DOMAIN}/${p.slug}/`, pr: "0.8", freq: "monthly" })),
+  ...NORM_YEARS.flatMap(y => MONTHS_GEN.map((mSlug, mIdx) => {
+    const n = getNorm(y, mIdx);
+    if (n === null) return null;
+    return { loc: `${DOMAIN}/norma-rabochego-vremeni-${mSlug}-${y}/`, pr: "0.7", freq: "yearly" };
+  }).filter(Boolean)),
   { loc: `${DOMAIN}/blog`, pr: "0.7", freq: "weekly" },
   ...blogPosts.map(b => ({ loc: `${DOMAIN}/blog/${b.slug}`, pr: "0.6", freq: "monthly", lastmod: b.date })),
   { loc: `${DOMAIN}/about`, pr: "0.4", freq: "monthly" },
