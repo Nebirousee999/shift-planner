@@ -1,142 +1,122 @@
-import { readFileSync, writeFileSync, existsSync } from "fs";
-import { resolve } from "path";
+// superpatch.mjs
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
+import { resolve, dirname, join } from "path";
 
 const normalizeLF = (s) => s.replace(/\r\n/g, "\n");
 
-function patchFile(relPath, replacements) {
-  const filePath = resolve(process.cwd(), relPath);
-  if (!existsSync(filePath)) {
-    console.error(`✗ Файл не найден: ${relPath}`);
-    process.exit(1);
-  }
+// 1. Проверяем, какие страницы реально существуют в папке public
+const publicDir = resolve(process.cwd(), "frontend/public");
+const allSchedules = [
+  { label: "График 2/2", slug: "grafik-2-2" },
+  { label: "График 3/3", slug: "grafik-3-3" },
+  { label: "Сутки через трое (1/3)", slug: "grafik-sutki-cherez-troe" },
+  { label: "Сутки через сутки (1/1)", slug: "grafik-sutki-cherez-sutki" },
+  { label: "Сутки через двое (1/2)", slug: "grafik-sutki-cherez-dvoe" },
+  { label: "График 5/2", slug: "grafik-5-2" },
+  { label: "График 4/4", slug: "grafik-4-4" },
+  { label: "День-ночь-отсыпной-выходной", slug: "grafik-den-noch-otsypnoy-vyhodnoy" },
+  { label: "2 дня / 2 ночи / 2 выходных", slug: "grafik-2-dnya-2-nochi" },
+  { label: "Только ночные 2/2", slug: "grafik-nochnye-2-2" },
+  { label: "График 2/2/3", slug: "grafik-2-2-3" },
+  { label: "График 6/1", slug: "grafik-6-1" },
+  { label: "График 5/5", slug: "grafik-5-5" },
+  { label: "График 4/2", slug: "grafik-4-2" },
+  { label: "График 3/2", slug: "grafik-3-2" },
+  { label: "Смены по 12 часов", slug: "grafik-12-chasov" },
+  { label: "Ночные смены", slug: "nochnye-smeny" },
+  { label: "Графики на 2027 год", slug: "grafik-na-2027" },
+  { label: "Норма рабочего времени", slug: "norma-rabochego-vremeni" },
+];
 
-  const raw = readFileSync(filePath, "utf8");
-  const hadCRLF = raw.includes("\r\n");
-  let content = normalizeLF(raw);
-  let applied = 0;
+// Фильтруем только те, у которых есть папка в public (защита от 404)
+const existingSchedules = allSchedules.filter(item => {
+  const dirPath = join(publicDir, item.slug);
+  return existsSync(dirPath);
+});
 
-  for (const [from, to] of replacements) {
-    const before = content;
-    // Используем функцию замены, чтобы символы $ в строке замены не интерпретировались как спецсимволы JS
-    content = content.replace(from, () => to);
-    
-    if (content === before) {
-      console.error(`✗ Паттерн не найден в ${relPath}:`);
-      console.error(from);
-      process.exit(1);
-    }
-    applied++;
-  }
+console.log(`Найдено реальных страниц для чипсов: ${existingSchedules.length} из ${allSchedules.length}`);
 
-  const finalContent = hadCRLF ? content.replace(/\n/g, "\r\n") : content;
-  writeFileSync(filePath, finalContent, "utf8");
-  console.log(`✓ ${relPath} — применено замен: ${applied}`);
+// ИСПРАВЛЕНИЕ: Выносим JSON.stringify отдельно, используя обычную конкатенацию строк вместо вложенных шаблонов
+const schedulesJson = JSON.stringify(
+  existingSchedules.map(i => ({ label: i.label, href: "/" + i.slug + "/" })), 
+  null, 
+  2
+);
+
+// 2. Создаем компонент PopularSchedules.tsx
+const componentPath = resolve(process.cwd(), "frontend/src/components/PopularSchedules.tsx");
+const componentCode = `// Внимание: этот файл перезаписывается скриптом superpatch.mjs.
+// Если хотите внести правки вручную, удалите этот комментарий.
+const POPULAR_SCHEDULES = ${schedulesJson};
+
+export default function PopularSchedules() {
+  if (POPULAR_SCHEDULES.length === 0) return null;
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6">
+        <h3 className="font-bold text-lg text-slate-900 mb-4">Популярные графики смен</h3>
+        <div className="flex flex-wrap gap-2">
+          {POPULAR_SCHEDULES.map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              className="inline-flex items-center px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:text-slate-900 hover:border-slate-300 transition-colors shadow-sm"
+            >
+              {item.label}
+            </a>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+`;
+
+mkdirSync(dirname(componentPath), { recursive: true });
+writeFileSync(componentPath, componentCode, "utf8");
+console.log("✓ Создан компонент frontend/src/components/PopularSchedules.tsx");
+
+// 3. Патчим LandingPage.tsx
+const pagePath = resolve(process.cwd(), "frontend/src/pages/LandingPage.tsx");
+
+if (!existsSync(pagePath)) {
+  console.error(`✗ Файл не найден: frontend/src/pages/LandingPage.tsx`);
+  process.exit(1);
 }
 
-patchFile("scripts/generate-grafik-pages.mjs", [
-  // 1. Заменяем функцию getYearStats целиком (добавляем 36/24 часа и список сокращённых дней)
-  [
-    /function getYearStats\(year\) \{[\s\S]*?return \{ totalNorm: Math\.round\(totalNorm \* 10\) \/ 10, totalWorkDays, totalShortDays \};\s*\}/,
-    `const MONTHS_GENITIVE = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
-function getYearStats(year) {
-  let totalNorm = 0;
-  let totalNorm36 = 0;
-  let totalNorm24 = 0;
-  let totalWorkDays = 0;
-  let shortDaysList = [];
-  for (let m = 0; m < 12; m++) {
-    const n = getNorm(year, m);
-    if (n === null) return null;
-    totalNorm += n;
-    totalNorm36 += getNorm(year, m, 36);
-    totalNorm24 += getNorm(year, m, 24);
-    const off = new Set(getHolidays(year));
-    const daysInMonth = new Date(year, m + 1, 0).getDate();
-    for (let d = 1; d <= daysInMonth; d++) {
-      const dateStr = \`\${year}-\${String(m+1).padStart(2, '0')}-\${String(d).padStart(2, '0')}\`;
-      const dow = new Date(Date.UTC(year, m, d)).getUTCDay();
-      if (dow === 0 || dow === 6) continue;
-      if (off.has(dateStr)) continue;
-      totalWorkDays++;
-    }
+const raw = readFileSync(pagePath, "utf8");
+const hadCRLF = raw.includes("\r\n");
+let content = normalizeLF(raw);
+
+// Добавляем импорт, если его еще нет
+const importStatement = `import PopularSchedules from "../components/PopularSchedules";\n`;
+if (!content.includes("PopularSchedules")) {
+  const importRegex = /^import\s+.*$/gm; // Флаг g на месте
+  let match;
+  let lastIndex = 0;
+  while ((match = importRegex.exec(content)) !== null) {
+    lastIndex = match.index + match[0].length;
   }
-  const statutory = new Set(STATUTORY_HOLIDAYS.map(md => \`\${year}-\${md}\`));
-  const off = new Set(getHolidays(year));
-  for (const h of statutory) {
-    let cur = new Date(h + "T00:00:00Z");
-    cur.setUTCDate(cur.getUTCDate() - 1);
-    while (cur.getUTCDay() === 0 || cur.getUTCDay() === 6) {
-      cur.setUTCDate(cur.getUTCDate() - 1);
-    }
-    const s = iso(cur);
-    if (off.has(s) || statutory.has(s)) continue;
-    if (cur.getUTCFullYear() === year) {
-      shortDaysList.push(\`\${cur.getUTCDate()} \${MONTHS_GENITIVE[cur.getUTCMonth()]}\`);
-    }
+  content = content.slice(0, lastIndex) + "\n" + importStatement + content.slice(lastIndex);
+}
+
+// Внедряем компонент перед футером (защита от дублей)
+if (!content.includes("<PopularSchedules />")) {
+  const footerRegex = /<(?:Landing)?Footer[^>]*\/>/; 
+  if (footerRegex.test(content)) {
+    content = content.replace(footerRegex, `<PopularSchedules />\n      $&`);
+    console.log("✓ Компонент внедрен перед футером в LandingPage.tsx");
+  } else {
+    console.warn("⚠ Не найден тег футера в LandingPage.tsx. Пожалуйста, вставьте <PopularSchedules /> вручную в нужное место.");
   }
-  const totalShortDays = shortDaysList.length;
-  return { totalNorm: Math.round(totalNorm * 10) / 10, totalNorm36: Math.round(totalNorm36 * 10) / 10, totalNorm24: Math.round(totalNorm24 * 10) / 10, totalWorkDays, totalShortDays, shortDaysList };
-}`
-  ],
+} else {
+  console.log("ℹ Компонент <PopularSchedules /> уже есть в LandingPage.tsx, пропускаем.");
+}
 
-  // 2. JSON-LD FAQ (40-часовка)
-  [
-    /"text": "В 2026 году — 1970 часов при 247 рабочих днях, в 2027 году — 1970 часов при 247 рабочих днях\. Совпадение цифр не ошибка: количество рабочих дней в обоих годах одинаковое\."/g,
-    `"text": "В 2026 году — \${YEAR_STATS_2026.totalNorm} часов при \${YEAR_STATS_2026.totalWorkDays} рабочих днях, в 2027 году — \${YEAR_STATS_2027.totalNorm} часов при \${YEAR_STATS_2027.totalWorkDays} рабочих днях. Совпадение цифр не ошибка: количество рабочих дней в обоих годах одинаковое."`
-  ],
+// Сохраняем
+const finalContent = hadCRLF ? content.replace(/\n/g, "\r\n") : content;
+writeFileSync(pagePath, finalContent, "utf8");
+console.log("✓ LandingPage.tsx обновлен.");
 
-  // 3. JSON-LD FAQ (36/24-часовка)
-  [
-    /"text": "При 36-часовой неделе норма дня — 7,2 часа, при 24-часовой — 4,8 часа\. Годовые нормы — 1772,8 и 1181,8 часа\. Сокращённые предпраздничные дни уменьшают норму на 1 час независимо от продолжительности недели\."/g,
-    `"text": "При 36-часовой неделе норма дня — 7,2 часа, при 24-часовой — 4,8 часа. Годовые нормы: \${String(YEAR_STATS_2026.totalNorm36).replace('.', ',')} и \${String(YEAR_STATS_2026.totalNorm24).replace('.', ',')} часа. Сокращённые предпраздничные дни уменьшают норму на 1 час независимо от продолжительности недели."`
-  ],
-
-  // 4. Таблица на хабе (годы)
-  [
-    /<tr><td>В год 2026<\/td><td class="num">[^<]*<\/td><td class="num">[^<]*<\/td><td class="num">[^<]*<\/td><\/tr>\s*<tr><td>В год 2027<\/td><td class="num">[^<]*<\/td><td class="num">[^<]*<\/td><td class="num">[^<]*<\/td><\/tr>/g,
-    `      <tr><td>В год 2026</td><td class="num">\${YEAR_STATS_2026.totalNorm} ч</td><td class="num">\${String(YEAR_STATS_2026.totalNorm36).replace('.', ',')} ч</td><td class="num">\${String(YEAR_STATS_2026.totalNorm24).replace('.', ',')} ч</td></tr>
-      <tr><td>В год 2027</td><td class="num">\${YEAR_STATS_2027.totalNorm} ч</td><td class="num">\${String(YEAR_STATS_2027.totalNorm36).replace('.', ',')} ч</td><td class="num">\${String(YEAR_STATS_2027.totalNorm24).replace('.', ',')} ч</td></tr>`
-  ],
-
-  // 5. OG-теги на годовые страницы
-  [
-    /<link rel="canonical" href="https:\/\/shift-planner\.ru\/norma-rabochego-vremeni-\$\{year\}\/">/g,
-    `<link rel="canonical" href="https://shift-planner.ru/norma-rabochego-vremeni-\${year}/">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="Норма рабочего времени в \${year} году: \${stats.totalNorm} часов — таблица по месяцам">
-  <meta property="og:description" content="Норма часов в \${year} году: \${stats.totalNorm} ч при 40-часовой неделе, \${stats.totalWorkDays} рабочих дней. Таблица по месяцам с праздниками и сокращёнными днями.">
-  <meta property="og:url" content="https://shift-planner.ru/norma-rabochego-vremeni-\${year}/">
-  <meta property="og:image" content="https://shift-planner.ru/og-cover.png">
-  <meta property="og:site_name" content="Планировщик смен">`
-  ],
-
-  // 6. Итоги, сокращённые дни, CTA на годовых страницах
-  [
-    /<\/table>\s*<div class="info"><span class="t">Как считается норма<\/span>/g,
-    `  <tr style="font-weight:700; background:#f1f5f9;">
-      <td>Итого за \${year} год</td>
-      <td>\${stats.totalNorm}</td>
-      <td>\${String(stats.totalNorm36).replace('.', ',')}</td>
-      <td>\${String(stats.totalNorm24).replace('.', ',')}</td>
-    </tr>
-  </table>
-  
-  <p style="margin-top:20px; font-size:15px; color:#334155;"><b>Сокращённые дни:</b> \${stats.shortDaysList.join(', ')}.</p>
-  <p style="margin-top:10px; font-size:15px;"><a href="/norma-rabochego-vremeni-\${year === 2026 ? 2027 : 2026}/" style="color:#2563eb; font-weight:600;">Смотрите также: норма рабочего времени на \${year === 2026 ? 2027 : 2026} год →</a></p>
-
-  <div class="cta-box" style="margin:28px 0; border:2px solid #16a34a; border-radius:16px; padding:24px; background:#fff;">
-    <b>Сверьте свой график с нормой \${year} года.</b> Введите свой график — калькулятор покажет часы, переработки и ночные доплаты.
-    <p style="margin-top:12px;"><a class="btn green" href="/calc" style="display:inline-block; background:#16a34a; color:#fff; font-weight:600; padding:14px 28px; border-radius:12px; text-decoration:none;">Рассчитать свой график →</a></p>
-  </div>
-  
-  <div class="info"><span class="t">Как считается норма</span>`
-  ],
-
-  // 7. Шрифт
-  [
-    /font-family:'PT Sans','Segoe UI',Arial,sans-serif;/g,
-    `font-family:'Inter',system-ui,sans-serif;`
-  ]
-]);
-
-console.log("\nПравка применена успешно.");
+console.log("\nГотово! Перезапустите Vite, если он не подхватил изменения автоматически.");

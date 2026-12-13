@@ -25,6 +25,8 @@ import FAQSection from "../components/landing/FAQSection";
 import FinalCTA from "../components/landing/FinalCTA";
 import LandingFooter from "../components/landing/LandingFooter";
 import SeoLandingBlock from "../components/landing/SeoLandingBlock";
+import PopularSchedules from "../components/PopularSchedules";
+
 
 // Демо-виджеты (Ленивая загрузка: скачиваются только при скролле)
 const DashboardDemo = lazy(() => import("../components/landing/demos/DashboardDemo"));
@@ -504,6 +506,7 @@ export default function LandingPage() {
         </div>
       </section>
 
+      <PopularSchedules />
       <LandingFooter />
 
       {interactions > 0 && (

@@ -1,13 +1,24 @@
-import { CalendarDays } from "lucide-react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 
-const COLUMNS = [
+// Явно описываем тип для ссылок, чтобы TypeScript не ругался
+type FooterLink = {
+  label: string;
+  href: string;
+  static?: boolean; // Флаг для статических HTML-страниц
+};
+
+type FooterColumn = {
+  title: string;
+  links: FooterLink[];
+};
+
+const COLUMNS: FooterColumn[] = [
   {
     title: "Продукт",
     links: [
       { label: "Возможности", href: "/#features" },
-        { label: "Калькулятор", href: "/calc" },
-        { label: "Демо-режим", href: "/demo/dashboard" },
+      { label: "Калькулятор", href: "/calc" },
+      { label: "Демо-режим", href: "/demo/dashboard" },
       { label: "Тарифы", href: "/#pricing" },
       { label: "Вопросы", href: "/#faq" },
       { label: "Как работает", href: "/#how" },
@@ -16,11 +27,21 @@ const COLUMNS = [
   {
     title: "Статьи",
     links: [
-        { label: "Сколько смен при 2/2", href: "/blog/skolko-smen-v-mesyace-pri-grafike-2-2" },
-        { label: "Оплата ночных часов", href: "/blog/oplata-nochnyh-chasov-v-2026" },
-        { label: "Какой график выбрать", href: "/blog/kakoi-grafik-smen-vybrat" },
-        { label: "Табель Т-13", href: "/blog/tabel-ucheta-rabochego-vremeni-smennyi-grafik" },
-      ],
+      // Если статьи у вас лежат как статические HTML — ставим static: true.
+      // Если это React-компоненты (BlogArticlePage) — уберите static: true.
+      { label: "Сколько смен при 2/2", href: "/blog/skolko-smen-v-mesyace-pri-grafike-2-2", static: true },
+      { label: "Оплата ночных часов", href: "/blog/oplata-nochnyh-chasov-v-2026", static: true },
+      { label: "Какой график выбрать", href: "/blog/kakoi-grafik-smen-vybrat", static: true },
+      { label: "Табель Т-13", href: "/blog/tabel-ucheta-rabochego-vremeni-smennyi-grafik", static: true },
+    ],
+  },
+  {
+    title: "Полезное",
+    links: [
+      { label: "Норма рабочего времени", href: "/norma-rabochego-vremeni/", static: true },
+      { label: "График 2/2", href: "/grafik-2-2/", static: true },
+      { label: "Ночные смены", href: "/nochnye-smeny/", static: true },
+    ],
   },
   {
     title: "Компания",
@@ -62,8 +83,7 @@ export default function LandingFooter() {
   return (
     <footer className="border-t border-slate-200 bg-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
-        {/* Изменено на grid-cols-5, чтобы вместить новую колонку */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-8">
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-8">
           <div className="col-span-2 md:col-span-1">
             <div className="flex items-center gap-2 mb-4">
               <img src="/favicon.svg" alt="Логотип" className="w-8 h-8 object-contain" />
@@ -83,6 +103,7 @@ export default function LandingFooter() {
                 {col.links.map((l) => (
                   <li key={l.label}>
                     {l.href.includes("#") ? (
+                      /* 1. Якорные ссылки для скролла */
                       <a
                         href={l.href}
                         onClick={(e) => {
@@ -93,7 +114,16 @@ export default function LandingFooter() {
                       >
                         {l.label}
                       </a>
+                    ) : l.static ? (
+                      /* 2. Статические страницы (полная перезагрузка) */
+                      <a
+                        href={l.href}
+                        className="text-sm text-slate-500 hover:text-slate-900 transition-colors"
+                      >
+                        {l.label}
+                      </a>
                     ) : (
+                      /* 3. SPA-страницы (навигация без перезагрузки) */
                       <Link
                         to={l.href}
                         className="text-sm text-slate-500 hover:text-slate-900 transition-colors"
