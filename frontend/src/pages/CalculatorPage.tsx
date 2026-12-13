@@ -1028,8 +1028,12 @@ export default function CalculatorPage() {
                         <span className="font-bold text-slate-900">{yearData.totalNorm} ч.</span>
                       ) : (
                         <a 
-                          href={`/norma-rabochego-vremeni/${["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentyabr", "oktyabr", "noyabr", "dekabr"][currentMonth.getMonth()]}-${currentMonth.getFullYear()}/`}
-                          className="font-bold text-brand-600 hover:underline hover:text-brand-700 transition-colors"
+                          href={`/norma-rabochego-vremeni-${["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentyabr", "oktyabr", "noyabr", "dekabr"][currentMonth.getMonth()]}-${currentMonth.getFullYear()}/`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            window.location.href = `/norma-rabochego-vremeni-${["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentyabr", "oktyabr", "noyabr", "dekabr"][currentMonth.getMonth()]}-${currentMonth.getFullYear()}/`;
+                          }}
+                          className="font-bold text-brand-600 hover:underline hover:text-brand-700 transition-colors cursor-pointer"
                           title="Подробнее о норме часов и календаре"
                         >
                           {getNorm(currentMonth.getFullYear(), currentMonth.getMonth())} ч.

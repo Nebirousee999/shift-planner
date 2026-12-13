@@ -502,7 +502,7 @@ for (const year of NORM_YEARS) {
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  body { font-family:'PT Sans','Segoe UI',Arial,sans-serif; background:#f8fafc; color:#0f172a; line-height:1.55; }
+  body { font-family:'Inter',system-ui,sans-serif; background:#f8fafc; color:#0f172a; line-height:1.55; }
   .wrap { max-width:860px; margin:0 auto; padding:0 16px; }
   header { background:#fff; border-bottom:1px solid #e2e8f0; padding:14px 0; }
   header .wrap { display:flex; justify-content:space-between; align-items:center; }
@@ -688,14 +688,19 @@ for (const year of NORM_YEARS) {
 
 // ── Генерация хаба и годовых страниц ──
 
+const MONTHS_GENITIVE = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
 function getYearStats(year) {
   let totalNorm = 0;
+  let totalNorm36 = 0;
+  let totalNorm24 = 0;
   let totalWorkDays = 0;
-  let totalShortDays = 0;
+  let shortDaysList = [];
   for (let m = 0; m < 12; m++) {
     const n = getNorm(year, m);
     if (n === null) return null;
     totalNorm += n;
+    totalNorm36 += getNorm(year, m, 36);
+    totalNorm24 += getNorm(year, m, 24);
     const off = new Set(getHolidays(year));
     const daysInMonth = new Date(year, m + 1, 0).getDate();
     for (let d = 1; d <= daysInMonth; d++) {
@@ -716,9 +721,12 @@ function getYearStats(year) {
     }
     const s = iso(cur);
     if (off.has(s) || statutory.has(s)) continue;
-    if (cur.getUTCFullYear() === year) totalShortDays++;
+    if (cur.getUTCFullYear() === year) {
+      shortDaysList.push(`${cur.getUTCDate()} ${MONTHS_GENITIVE[cur.getUTCMonth()]}`);
+    }
   }
-  return { totalNorm: Math.round(totalNorm * 10) / 10, totalWorkDays, totalShortDays };
+  const totalShortDays = shortDaysList.length;
+  return { totalNorm: Math.round(totalNorm * 10) / 10, totalNorm36: Math.round(totalNorm36 * 10) / 10, totalNorm24: Math.round(totalNorm24 * 10) / 10, totalWorkDays, totalShortDays, shortDaysList };
 }
 
 const YEAR_STATS_2026 = getYearStats(2026);
@@ -732,6 +740,12 @@ const hubHtml = `<!DOCTYPE html>
   <title>Норма рабочего времени (часов) — 2026 и 2027, при 40, 36 и 24-часовой неделе</title>
   <meta name="description" content="Норма часов в 2026 и 2027 году: сколько часов в неделю, месяц и год при 40-, 36- и 24-часовой рабочей неделе. Таблица по месяцам, производственный календарь, сокращённые дни.">
   <link rel="canonical" href="https://shift-planner.ru/norma-rabochego-vremeni/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Норма рабочего времени: сколько часов в неделю, месяц и год">
+  <meta property="og:description" content="Таблицы нормы часов на 2026 и 2027 год при 40-, 36- и 24-часовой неделе. Ссылки на каждый месяц.">
+  <meta property="og:url" content="https://shift-planner.ru/norma-rabochego-vremeni/">
+  <meta property="og:image" content="https://shift-planner.ru/og-cover.png">
+  <meta property="og:site_name" content="Планировщик смен">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <style>
     :root { --green:#16a34a; --green-d:#15803d; --blue:#2563eb; --bg:#f8fafc; --card:#fff; --border:#e5e7eb; --text:#0f172a; --muted:#64748b; }
@@ -783,6 +797,34 @@ const hubHtml = `<!DOCTYPE html>
       h1 { font-size:24px; }
     }
   </style>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Какая норма часов в месяц при 40-часовой неделе?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Норма считается по производственному календарю: 8 часов × число рабочих дней, минус 1 час в каждом сокращённом предпраздничном дне. В разные месяцы выходит от 120 (январь 2027) до 184 (июль 2026) часов." }
+      },
+      {
+        "@type": "Question",
+        "name": "Сколько часов в год при 40-часовой неделе?",
+        "acceptedAnswer": { "@type": "Answer", "text": "В 2026 году — ${YEAR_STATS_2026.totalNorm} часов при ${YEAR_STATS_2026.totalWorkDays} рабочих днях, в 2027 году — ${YEAR_STATS_2027.totalNorm} часов при ${YEAR_STATS_2027.totalWorkDays} рабочих днях. Совпадение цифр не ошибка: количество рабочих дней в обоих годах одинаковое." }
+      },
+      {
+        "@type": "Question",
+        "name": "Норма при 36-часовой и 24-часовой неделе",
+        "acceptedAnswer": { "@type": "Answer", "text": "При 36-часовой неделе норма дня — 7,2 часа, при 24-часовой — 4,8 часа. Годовые нормы: ${String(YEAR_STATS_2026.totalNorm36).replace('.', ',')} и ${String(YEAR_STATS_2026.totalNorm24).replace('.', ',')} часа. Сокращённые предпраздничные дни уменьшают норму на 1 час независимо от продолжительности недели." }
+      },
+      {
+        "@type": "Question",
+        "name": "Какая норма при графике 2/2?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Норма календаря применяется к сменным графикам так же, как и к пятидневке: всё, что выработано сверх неё, — переработка. При графике 2/2 за месяц выходит около 180 часов — обычно выше нормы. Сверить свой график можно в калькуляторе." }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
 <div class="wrap">
@@ -806,8 +848,8 @@ const hubHtml = `<!DOCTYPE html>
         <tr><td>В день</td><td class="num">8 ч</td><td class="num">7,2 ч</td><td class="num">4,8 ч</td></tr>
         <tr><td>В неделю</td><td class="num">40 ч</td><td class="num">36 ч</td><td class="num">24 ч</td></tr>
         <tr><td>В месяц (среднее)</td><td class="num">≈164,2 ч</td><td class="num">≈147,7 ч</td><td class="num">≈98,5 ч</td></tr>
-        <tr><td>В год 2026</td><td class="num">1970 ч</td><td class="num">1772,8 ч</td><td class="num">1181,8 ч</td></tr>
-        <tr><td>В год 2027</td><td class="num">1970 ч</td><td class="num">1772,8 ч</td><td class="num">1181,8 ч</td></tr>
+              <tr><td>В год 2026</td><td class="num">${YEAR_STATS_2026.totalNorm} ч</td><td class="num">${String(YEAR_STATS_2026.totalNorm36).replace('.', ',')} ч</td><td class="num">${String(YEAR_STATS_2026.totalNorm24).replace('.', ',')} ч</td></tr>
+      <tr><td>В год 2027</td><td class="num">${YEAR_STATS_2027.totalNorm} ч</td><td class="num">${String(YEAR_STATS_2027.totalNorm36).replace('.', ',')} ч</td><td class="num">${String(YEAR_STATS_2027.totalNorm24).replace('.', ',')} ч</td></tr>
       </tbody>
     </table>
     <p style="color:var(--muted); font-size:14px; margin-top:8px;">Среднее в месяц = годовая норма ÷ 12. Точная норма каждого месяца зависит от числа рабочих дней и сокращённых дней — смотрите таблицу ниже.</p>
@@ -815,8 +857,8 @@ const hubHtml = `<!DOCTYPE html>
   <section>
     <h2>Норма рабочего времени по месяцам</h2>
     <div class="months">
-      ${MONTHS.map((mn, i) => `<a href="/norma-rabochego-vremeni-${MONTHS_GEN[i]}-2026/">${mn} <span class="yr">2026</span></a>`).join("")}
-      ${MONTHS.map((mn, i) => `<a href="/norma-rabochego-vremeni-${MONTHS_GEN[i]}-2027/">${mn} <span class="yr">2027</span></a>`).join("")}
+      ${MONTHS.map((mn, i) => `<a href="/norma-rabochego-vremeni-${MONTHS_GEN[i]}-2026/">${mn} <span class="yr">2026 · ${getNorm(2026, i)} ч</span></a>`).join("")}
+      ${MONTHS.map((mn, i) => `<a href="/norma-rabochego-vremeni-${MONTHS_GEN[i]}-2027/">${mn} <span class="yr">2027 · ${getNorm(2027, i)} ч</span></a>`).join("")}
     </div>
   </section>
   <section>
@@ -885,10 +927,16 @@ for (const year of [2026, 2027]) {
 <title>Норма рабочего времени в ${year} году: ${stats.totalNorm} часов — таблица по месяцам</title>
 <meta name="description" content="Норма часов в ${year} году: ${stats.totalNorm} ч при 40-часовой неделе, ${stats.totalWorkDays} рабочих дней. Таблица по месяцам с праздниками и сокращёнными днями.">
 <link rel="canonical" href="https://shift-planner.ru/norma-rabochego-vremeni-${year}/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Норма рабочего времени в ${year} году: ${stats.totalNorm} часов — таблица по месяцам">
+  <meta property="og:description" content="Норма часов в ${year} году: ${stats.totalNorm} ч при 40-часовой неделе, ${stats.totalWorkDays} рабочих дней. Таблица по месяцам с праздниками и сокращёнными днями.">
+  <meta property="og:url" content="https://shift-planner.ru/norma-rabochego-vremeni-${year}/">
+  <meta property="og:image" content="https://shift-planner.ru/og-cover.png">
+  <meta property="og:site_name" content="Планировщик смен">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  body { font-family:'PT Sans','Segoe UI',Arial,sans-serif; background:#f8fafc; color:#0f172a; line-height:1.55; }
+  body { font-family:'Inter',system-ui,sans-serif; background:#f8fafc; color:#0f172a; line-height:1.55; }
   .wrap { max-width:860px; margin:0 auto; padding:0 16px; }
   header { background:#fff; border-bottom:1px solid #e2e8f0; padding:14px 0; }
   header .wrap { display:flex; justify-content:space-between; align-items:center; }
@@ -926,7 +974,21 @@ for (const year of [2026, 2027]) {
       const n24 = getNorm(year, i, 24);
       return `<tr><td><a href="/norma-rabochego-vremeni-${MONTHS_GEN[i]}-${year}/">${mn}</a></td><td>${n40}</td><td>${n36}</td><td>${n24}</td></tr>`;
     }).join('')}
+    <tr style="font-weight:700; background:#f1f5f9;">
+      <td>Итого за ${year} год</td>
+      <td>${stats.totalNorm}</td>
+      <td>${String(stats.totalNorm36).replace('.', ',')}</td>
+      <td>${String(stats.totalNorm24).replace('.', ',')}</td>
+    </tr>
   </table>
+  
+  <p style="margin-top:20px; font-size:15px; color:#334155;"><b>Сокращённые дни:</b> ${stats.shortDaysList.join(', ')}.</p>
+  <p style="margin-top:10px; font-size:15px;"><a href="/norma-rabochego-vremeni-${year === 2026 ? 2027 : 2026}/" style="color:#2563eb; font-weight:600;">Смотрите также: норма рабочего времени на ${year === 2026 ? 2027 : 2026} год →</a></p>
+
+  <div class="cta-box" style="margin:28px 0; border:2px solid #16a34a; border-radius:16px; padding:24px; background:#fff;">
+    <b>Сверьте свой график с нормой ${year} года.</b> Введите свой график — калькулятор покажет часы, переработки и ночные доплаты.
+    <p style="margin-top:12px;"><a class="btn green" href="/calc" style="display:inline-block; background:#16a34a; color:#fff; font-weight:600; padding:14px 28px; border-radius:12px; text-decoration:none;">Рассчитать свой график →</a></p>
+  </div>
   
   <div class="info"><span class="t">Как считается норма</span>
     Норма исчисляется по расчётному графику пятидневной недели (приказ Минздравсоцразвития № 588н). Накануне нерабочих праздничных дней рабочий день сокращается на час (ст. 95 ТК РФ).</div>
