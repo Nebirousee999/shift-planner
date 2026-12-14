@@ -20,6 +20,14 @@ export function trackEvent(eventName: string, params?: Record<string, any>) {
   }
 }
 
+// Цель для трафика из рекламной кампании «Нормы».
+// Срабатывает только при utm_campaign, начинающемся с norma.
+export const trackCalcEnter = (campaign: string) => {
+  // Без дедупа: reachGoal в рамках одного визита Метрика считает один раз,
+  // а дедуп по sessionStorage занижал бы повторные заходы из объявления.
+  trackEvent("calc_from_norma", { campaign });
+};
+
 export const trackOnce = (eventName: string) => {
   const key = `tracked_${eventName}`;
   try {

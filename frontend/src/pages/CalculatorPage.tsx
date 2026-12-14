@@ -1,11 +1,11 @@
 import { useEffect, useState, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { 
   Download, Lock, ShieldCheck, Mail, AlertCircle,
   Loader2, ChevronLeft, ChevronRight, Plus, X, Clock, User, Eye, EyeOff, Trash2
 } from "lucide-react";
 import { api } from "../api/client";
-import { trackEvent, trackOnce } from "../lib/metrika";
+import { trackEvent, trackOnce, trackCalcEnter } from "../lib/metrika";
 import { useAuth } from "../store/auth";
 import { useSeo } from "../lib/useSeo";
 import { getNorm, getHolidays } from "../lib/prodCalendar";
@@ -89,6 +89,18 @@ const MINUTES = ["00", "15", "30", "45"];
 
 export default function CalculatorPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Цель для трафика из рекламной кампании «Нормы».
+  // Срабатывает только при utm_campaign, начинающемся с norma,
+  // чтобы не смешивать с органикой и другими кампаниями.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const campaign = params.get("utm_campaign");
+    if (campaign?.startsWith("norma")) {
+      trackCalcEnter(campaign);
+    }
+  }, [location.search]);
   const today = new Date();
   
   const [currentMonth, setCurrentMonth] = useState(() => {

@@ -98,5 +98,42 @@ footer{padding:32px 0 48px;border-top:1px solid #e2e8f0;margin-top:48px;text-ali
     </div>
   </footer>
 </main>
+<!-- YM_COUNTER_START_114078577 -->
+<script type="text/javascript">
+(function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+m[i].l=1*new Date();
+for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
+k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)})
+(window, document, "script", "https://mc.yandex.ru/metrika/tag.js", "ym");
+ym(114078577, "init", {
+  clickmap: true,
+  trackLinks: true,
+  accurateTrackBounce: true,
+  webvisor: true,
+  ecommerce: "dataLayer"
+});
+</script>
+<noscript><div><img src="https://mc.yandex.ru/watch/114078577" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
+<!-- /YM_COUNTER_END -->
+
+<!-- UTM_PROPAGATION_START -->
+<script>
+/* UTM_PROPAGATION: прокидывает utm_campaign=norma* и yclid на все ссылки /calc */
+(function(){
+  try {
+    var u = new URLSearchParams(location.search);
+    var campaign = u.get("utm_campaign");
+    if (!campaign || campaign.indexOf("norma") !== 0) return;
+    var yclid = u.get("yclid");
+    document.querySelectorAll('a[href^="/calc"]').forEach(function(a){
+      var l = new URL(a.getAttribute("href"), location.origin);
+      l.searchParams.set("utm_campaign", campaign);
+      if (yclid) l.searchParams.set("yclid", yclid);
+      a.setAttribute("href", l.pathname + l.search);
+    });
+  } catch(e) {}
+})();
+</script>
+<!-- /UTM_PROPAGATION_END -->
 </body>
 </html>
