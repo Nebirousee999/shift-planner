@@ -1,122 +1,90 @@
 // superpatch.mjs
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "fs";
-import { resolve, dirname, join } from "path";
+// Правка: Удаление дубля перелинковки на лендинге, замена <a> на <Link> и унификация текста в PopularSchedules.
+
+import { readFileSync, writeFileSync, existsSync } from "fs";
+import { resolve } from "path";
 
 const normalizeLF = (s) => s.replace(/\r\n/g, "\n");
 
-// 1. Проверяем, какие страницы реально существуют в папке public
-const publicDir = resolve(process.cwd(), "frontend/public");
-const allSchedules = [
-  { label: "График 2/2", slug: "grafik-2-2" },
-  { label: "График 3/3", slug: "grafik-3-3" },
-  { label: "Сутки через трое (1/3)", slug: "grafik-sutki-cherez-troe" },
-  { label: "Сутки через сутки (1/1)", slug: "grafik-sutki-cherez-sutki" },
-  { label: "Сутки через двое (1/2)", slug: "grafik-sutki-cherez-dvoe" },
-  { label: "График 5/2", slug: "grafik-5-2" },
-  { label: "График 4/4", slug: "grafik-4-4" },
-  { label: "День-ночь-отсыпной-выходной", slug: "grafik-den-noch-otsypnoy-vyhodnoy" },
-  { label: "2 дня / 2 ночи / 2 выходных", slug: "grafik-2-dnya-2-nochi" },
-  { label: "Только ночные 2/2", slug: "grafik-nochnye-2-2" },
-  { label: "График 2/2/3", slug: "grafik-2-2-3" },
-  { label: "График 6/1", slug: "grafik-6-1" },
-  { label: "График 5/5", slug: "grafik-5-5" },
-  { label: "График 4/2", slug: "grafik-4-2" },
-  { label: "График 3/2", slug: "grafik-3-2" },
-  { label: "Смены по 12 часов", slug: "grafik-12-chasov" },
-  { label: "Ночные смены", slug: "nochnye-smeny" },
-  { label: "Графики на 2027 год", slug: "grafik-na-2027" },
-  { label: "Норма рабочего времени", slug: "norma-rabochego-vremeni" },
+function patchFile(relPath, replacements) {
+  const filePath = resolve(process.cwd(), relPath);
+  if (!existsSync(filePath)) {
+    console.error(`✗ Файл не найден: ${relPath}`);
+    process.exit(1);
+  }
+
+  const raw = readFileSync(filePath, "utf8");
+  const hadCRLF = raw.includes("\r\n");
+  let content = normalizeLF(raw);
+  let applied = 0;
+
+  for (const [from, to] of replacements) {
+    const fromN = normalizeLF(from);
+    const toN = normalizeLF(to);
+    if (!content.includes(fromN)) {
+      console.error(`✗ Паттерн не найден в ${relPath}:`);
+      console.error("---");
+      console.error(from);
+      console.error("---");
+      process.exit(1);
+    }
+    content = content.replace(fromN, toN);
+    applied++;
+  }
+
+  const finalContent = hadCRLF ? content.replace(/\n/g, "\r\n") : content;
+  writeFileSync(filePath, finalContent, "utf8");
+  console.log(`✓ ${relPath} — применено замен: ${applied}`);
+}
+
+// ─── 1. LANDINGPAGE.TSX ───────────────────────────────────────────
+const landingPath = resolve(process.cwd(), "frontend/src/pages/LandingPage.tsx");
+let landingContent = readFileSync(landingPath, "utf8");
+
+// 1.1 Удаляем ручной блок перелинковки (от комментария до </section>)
+const blockStart = landingContent.indexOf("{/* Блок перелинковки на лендинги */}");
+if (blockStart !== -1) {
+  const sectionEnd = landingContent.indexOf("</section>", blockStart);
+  if (sectionEnd !== -1) {
+    // Вырезаем весь блок и оставляем только компонент PopularSchedules
+    landingContent = landingContent.slice(0, blockStart) + landingContent.slice(sectionEnd + 10).trim();
+    console.log("  [+] Удален дублирующий ручной блок перелинковки");
+  }
+}
+
+// 1.2 Исправляем <a> на <Link> в блоке "Полезные статьи"
+const articleLinks = [
+  { old: `<a href="/blog/kakoi-grafik-smen-vybrat"`, new: `<Link to="/blog/kakoi-grafik-smen-vybrat"` },
+  { old: `<a href="/blog/kak-sostavit-grafik-smen-na-mesyac"`, new: `<Link to="/blog/kak-sostavit-grafik-smen-na-mesyac"` },
+  { old: `<a href="/blog/grafik-smen-v-excel-shablon"`, new: `<Link to="/blog/grafik-smen-v-excel-shablon"` },
+  { old: `<a href="/blog/skolko-smen-v-mesyace-pri-grafike-2-2"`, new: `<Link to="/blog/skolko-smen-v-mesyace-pri-grafike-2-2"` }
 ];
 
-// Фильтруем только те, у которых есть папка в public (защита от 404)
-const existingSchedules = allSchedules.filter(item => {
-  const dirPath = join(publicDir, item.slug);
-  return existsSync(dirPath);
-});
-
-console.log(`Найдено реальных страниц для чипсов: ${existingSchedules.length} из ${allSchedules.length}`);
-
-// ИСПРАВЛЕНИЕ: Выносим JSON.stringify отдельно, используя обычную конкатенацию строк вместо вложенных шаблонов
-const schedulesJson = JSON.stringify(
-  existingSchedules.map(i => ({ label: i.label, href: "/" + i.slug + "/" })), 
-  null, 
-  2
-);
-
-// 2. Создаем компонент PopularSchedules.tsx
-const componentPath = resolve(process.cwd(), "frontend/src/components/PopularSchedules.tsx");
-const componentCode = `// Внимание: этот файл перезаписывается скриптом superpatch.mjs.
-// Если хотите внести правки вручную, удалите этот комментарий.
-const POPULAR_SCHEDULES = ${schedulesJson};
-
-export default function PopularSchedules() {
-  if (POPULAR_SCHEDULES.length === 0) return null;
-
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6">
-        <h3 className="font-bold text-lg text-slate-900 mb-4">Популярные графики смен</h3>
-        <div className="flex flex-wrap gap-2">
-          {POPULAR_SCHEDULES.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              className="inline-flex items-center px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:text-slate-900 hover:border-slate-300 transition-colors shadow-sm"
-            >
-              {item.label}
-            </a>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-`;
-
-mkdirSync(dirname(componentPath), { recursive: true });
-writeFileSync(componentPath, componentCode, "utf8");
-console.log("✓ Создан компонент frontend/src/components/PopularSchedules.tsx");
-
-// 3. Патчим LandingPage.tsx
-const pagePath = resolve(process.cwd(), "frontend/src/pages/LandingPage.tsx");
-
-if (!existsSync(pagePath)) {
-  console.error(`✗ Файл не найден: frontend/src/pages/LandingPage.tsx`);
-  process.exit(1);
-}
-
-const raw = readFileSync(pagePath, "utf8");
-const hadCRLF = raw.includes("\r\n");
-let content = normalizeLF(raw);
-
-// Добавляем импорт, если его еще нет
-const importStatement = `import PopularSchedules from "../components/PopularSchedules";\n`;
-if (!content.includes("PopularSchedules")) {
-  const importRegex = /^import\s+.*$/gm; // Флаг g на месте
-  let match;
-  let lastIndex = 0;
-  while ((match = importRegex.exec(content)) !== null) {
-    lastIndex = match.index + match[0].length;
+for (const link of articleLinks) {
+  if (landingContent.includes(link.old)) {
+    landingContent = landingContent.replace(link.old, link.new);
+    // Заменяем соответствующий закрывающий тег
+    const idx = landingContent.indexOf(link.new);
+    const closeIdx = landingContent.indexOf("</a>", idx);
+    if (closeIdx !== -1) {
+      landingContent = landingContent.slice(0, closeIdx) + "</Link>" + landingContent.slice(closeIdx + 4);
+    }
   }
-  content = content.slice(0, lastIndex) + "\n" + importStatement + content.slice(lastIndex);
 }
+console.log("  [+] Теги <a> в блоке «Полезные статьи» заменены на <Link>");
 
-// Внедряем компонент перед футером (защита от дублей)
-if (!content.includes("<PopularSchedules />")) {
-  const footerRegex = /<(?:Landing)?Footer[^>]*\/>/; 
-  if (footerRegex.test(content)) {
-    content = content.replace(footerRegex, `<PopularSchedules />\n      $&`);
-    console.log("✓ Компонент внедрен перед футером в LandingPage.tsx");
-  } else {
-    console.warn("⚠ Не найден тег футера в LandingPage.tsx. Пожалуйста, вставьте <PopularSchedules /> вручную в нужное место.");
-  }
-} else {
-  console.log("ℹ Компонент <PopularSchedules /> уже есть в LandingPage.tsx, пропускаем.");
-}
+// Записываем обновленный LandingPage
+const hadCRLFLanding = readFileSync(landingPath, "utf8").includes("\r\n");
+const finalLanding = hadCRLFLanding ? landingContent.replace(/\n/g, "\r\n") : landingContent;
+writeFileSync(landingPath, finalLanding, "utf8");
+console.log(`✓ frontend/src/pages/LandingPage.tsx — обновлен`);
 
-// Сохраняем
-const finalContent = hadCRLF ? content.replace(/\n/g, "\r\n") : content;
-writeFileSync(pagePath, finalContent, "utf8");
-console.log("✓ LandingPage.tsx обновлен.");
+// ─── 2. POPULARSCHEDULES.TSX ──────────────────────────────────────
+patchFile("frontend/src/components/PopularSchedules.tsx", [
+  [
+    `    "label": "Норма рабочего времени",`,
+    `    "label": "Норма рабочего времени по месяцам",`
+  ]
+]);
 
-console.log("\nГотово! Перезапустите Vite, если он не подхватил изменения автоматически.");
+console.log("\nПравка применена успешно.");

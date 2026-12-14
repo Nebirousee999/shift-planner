@@ -74,7 +74,7 @@ const POPULAR_SCHEDULES = [
     "href": "/grafik-na-2027/"
   },
   {
-    "label": "Норма рабочего времени",
+    "label": "Норма рабочего времени по месяцам",
     "href": "/norma-rabochego-vremeni/"
   }
 ];
