@@ -106,5 +106,24 @@ ym(114078577, "init", {
 })();
 </script>
 <!-- /UTM_PROPAGATION_END -->
+
+<script>
+(function(){
+  function goal(name, params){
+    try {
+      if (typeof window.ym === "function") window.ym(114078577, "reachGoal", name, params);
+    } catch(e) {}
+  }
+  document.querySelectorAll('a[href^="/calc"]').forEach(function(a){
+    a.addEventListener('click', function(){ goal("norm_calc_click", { page: location.pathname }); });
+  });
+  var hrs = document.getElementById('hrs');
+  var mailBtn = document.querySelector('.mailform .btn');
+  if (hrs) hrs.addEventListener('input', function(){
+    if (hrs.value && !isNaN(parseFloat(hrs.value))) goal("norm_widget_used");
+  });
+  if (mailBtn) mailBtn.addEventListener('click', function(){ goal("norm_mailform_click"); });
+})();
+</script>
 </body>
 </html>

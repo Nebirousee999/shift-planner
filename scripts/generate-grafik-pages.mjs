@@ -254,6 +254,27 @@ h3{margin:24px 0 8px}
 footer{padding:32px 0 48px;border-top:1px solid #e2e8f0;margin-top:48px;text-align:center}
 `;
 
+// ── События Метрики для кластера норм ──
+const TRACKING_JS = `
+<script>
+(function(){
+  function goal(name, params){
+    try {
+      if (typeof window.ym === "function") window.ym(114078577, "reachGoal", name, params);
+    } catch(e) {}
+  }
+  document.querySelectorAll('a[href^="/calc"]').forEach(function(a){
+    a.addEventListener('click', function(){ goal("norm_calc_click", { page: location.pathname }); });
+  });
+  var hrs = document.getElementById('hrs');
+  var mailBtn = document.querySelector('.mailform .btn');
+  if (hrs) hrs.addEventListener('input', function(){
+    if (hrs.value && !isNaN(parseFloat(hrs.value))) goal("norm_widget_used");
+  });
+  if (mailBtn) mailBtn.addEventListener('click', function(){ goal("norm_mailform_click"); });
+})();
+</script>`;
+
 // ── Контентные страницы (kind: "content") ──
 function statCard(lbl, val, cls) {
   return '<div class="card"><div class="lbl">' + lbl + '</div><div class="val ' + (cls || "") + '">' + val + '</div></div>';
@@ -488,6 +509,7 @@ ym(114078577, "init", {
 })();
 </script>
 <!-- /UTM_PROPAGATION_END -->
+${TRACKING_JS}
 </body>
 </html>`;
 }
@@ -767,6 +789,7 @@ ym(114078577, "init", {
 })();
 </script>
 <!-- /UTM_PROPAGATION_END -->
+${TRACKING_JS}
 </body>
 </html>`;
     const dir = path.join(OUT, `norma-rabochego-vremeni-${monthSlug}-${year}`);
@@ -1036,6 +1059,7 @@ ym(114078577, "init", {
 })();
 </script>
 <!-- /UTM_PROPAGATION_END -->
+${TRACKING_JS}
 </body>
 </html>`;
 
@@ -1161,6 +1185,7 @@ ym(114078577, "init", {
 })();
 </script>
 <!-- /UTM_PROPAGATION_END -->
+${TRACKING_JS}
 </body>
 </html>`;
   fs.mkdirSync(path.join(OUT, `norma-rabochego-vremeni-${year}`), { recursive: true });
