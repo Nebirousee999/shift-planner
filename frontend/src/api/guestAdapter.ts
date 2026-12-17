@@ -4,7 +4,7 @@ import { GUEST_SEED } from "../lib/guestSeed";
 // Инициализация базы
 const initDb = () => {
   const dbStr = localStorage.getItem("guest_db");
-  let needsUpdate = !dbStr || localStorage.getItem("guest_db_version") !== "17";
+  let needsUpdate = !dbStr || localStorage.getItem("guest_db_version") !== "19";
 
   if (!needsUpdate && dbStr) {
     try {
@@ -21,7 +21,7 @@ const initDb = () => {
   }
 
   if (needsUpdate) {
-    localStorage.setItem("guest_db_version", "17");
+    localStorage.setItem("guest_db_version", "19");
     localStorage.setItem("guest_db", JSON.stringify({
       weeks: GUEST_SEED.weeks,
       users: GUEST_SEED.employees,

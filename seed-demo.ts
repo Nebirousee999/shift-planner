@@ -112,9 +112,10 @@ async function main() {
   }
 
   const templatesData = [
-    { name: "Утренняя", startTime: "08:00", endTime: "16:00", color: "#3b82f6" },
-    { name: "Дневная", startTime: "12:00", endTime: "20:00", color: "#10b981" },
-    { name: "Вечерняя", startTime: "16:00", endTime: "00:00", color: "#f59e0b" },
+    { name: "Утренняя", startTime: "08:00", endTime: "16:00", color: "#3b82f6", type: "day" },
+    { name: "Дневная", startTime: "12:00", endTime: "20:00", color: "#10b981", type: "day" },
+    { name: "Вечерняя", startTime: "16:00", endTime: "00:00", color: "#f59e0b", type: "day" },
+    { name: "Ночная", startTime: "22:00", endTime: "06:00", color: "#1e293b", type: "night" },
   ];
 
   const templatesList = [];
@@ -125,6 +126,7 @@ async function main() {
       startTime: tpl.startTime,
       endTime: tpl.endTime,
       color: tpl.color,
+      type: tpl.type,
     }).returning();
     templatesList.push(inserted);
   }

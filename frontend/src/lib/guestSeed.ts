@@ -21,7 +21,7 @@ export type GuestEmployee = {
 };
 
 export type GuestArea = { id: string; orgId: string; locationId: string; name: string };
-export type GuestTemplate = { id: string; name: string; startTime: string; endTime: string; color: string };
+export type GuestTemplate = { id: string; name: string; startTime: string; endTime: string; color: string; type: "day" | "night" | null };
 export type GuestLocation = { id: string; name: string; orgId: string };
 export type GuestShift = { id: string; weekId: string; templateId: string; userId: string; shiftDate: string; startTime: string; endTime: string; status: string; latenessMinutes?: number; earlyLeaveMinutes?: number; };
 
@@ -79,10 +79,10 @@ const LOCATIONS: GuestLocation[] = [
 ];
 
 const TEMPLATES: GuestTemplate[] = [
-  { id: "gt1", name: "Утренняя (08-16)", startTime: "08:00", endTime: "16:00", color: "#f59e0b" },
-  { id: "gt2", name: "Вечерняя (16-00)", startTime: "16:00", endTime: "00:00", color: "#8b5cf6" },
-  { id: "gt3", name: "Ночная (00-08)", startTime: "00:00", endTime: "08:00", color: "#1e293b" },
-  { id: "gt4", name: "Дневная (10-22)", startTime: "10:00", endTime: "22:00", color: "#3b82f6" },
+  { id: "gt1", name: "Утренняя (08-16)", startTime: "08:00", endTime: "16:00", color: "#f59e0b", type: "day" },
+  { id: "gt2", name: "Вечерняя (16-00)", startTime: "16:00", endTime: "00:00", color: "#8b5cf6", type: "day" },
+  { id: "gt3", name: "Ночная (22-06)", startTime: "22:00", endTime: "06:00", color: "#1e293b", type: "night" },
+  { id: "gt4", name: "Дневная (10-22)", startTime: "10:00", endTime: "22:00", color: "#3b82f6", type: "day" },
 ];
 
 const SHIFTS: GuestShift[] = [];
@@ -153,7 +153,7 @@ export const GUEST_SEED = {
     id: "gorg", name: "Моя компания", city: null, directorName: null, inn: null, legalAddress: null,
     timeTrackingEnabled: false, createdAt: new Date().toISOString(), maxLocations: 5,
     positionHeaderOpacity: 70, positionRowOpacity: 20, taxRate: "13", tariffId: "pro",
-    trialEndsAt: null, tariffExpiresAt: null, requireShiftApproval: true, disciplineEditWindowDays: 3,
+    trialEndsAt: null, tariffExpiresAt: null, requireShiftApproval: false, disciplineEditWindowDays: 3,
   },
   me: {
     id: "gu1", name: "Алексей Смирнов", role: "OWNER", email: "alex@guest.ru", orgId: "gorg",

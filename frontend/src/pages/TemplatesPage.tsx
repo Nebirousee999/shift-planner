@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
   Plus, X, Trash2, Clock, Briefcase, MapPin, Layers,
-  Copy, Pencil, Save, ClipboardPaste, ClipboardX, Check
+  Copy, Pencil, Save, ClipboardPaste, ClipboardX, Check, Moon
 } from "lucide-react";
 import { useShiftTemplates } from "../store/shiftTemplates";
 import { usePositions } from "../store/positions";
@@ -26,6 +26,7 @@ const shiftSchema = z.object({
   startTime: z.string().regex(timeRegex),
   endTime: z.string().regex(timeRegex),
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+  type: z.enum(["day", "night"]).default("day"),
 });
 type ShiftForm = z.infer<typeof shiftSchema>;
 
@@ -64,7 +65,7 @@ export default function TemplatesPage() {
   const [editingShift, setEditingShift] = useState<any>(null);
   const shiftForm = useForm<ShiftForm>({
     resolver: zodResolver(shiftSchema),
-    defaultValues: { name: "", startTime: "09:00", endTime: "18:00", color: "#3B82F6" },
+    defaultValues: { name: "", startTime: "09:00", endTime: "18:00", color: "#3B82F6", type: "day" },
   });
   const selectedColor = shiftForm.watch("color");
 
@@ -290,7 +291,7 @@ export default function TemplatesPage() {
                   } else {
                     setShowShiftForm(true);
                     setEditingShift(null);
-                    shiftForm.reset({ name: "", startTime: "09:00", endTime: "18:00", color: "#3B82F6" });
+                    shiftForm.reset({ name: "", startTime: "09:00", endTime: "18:00", color: "#3B82F6", type: "day" });
                   }
                 }}
                 className="inline-flex items-center gap-2 bg-brand-600 text-white px-4 py-2.5 rounded-xl hover:bg-brand-700 text-sm font-medium shadow-sm"
@@ -306,6 +307,13 @@ export default function TemplatesPage() {
                     <input {...shiftForm.register("name")} placeholder="Название" />
                     <input type="time" {...shiftForm.register("startTime")} />
                     <input type="time" {...shiftForm.register("endTime")} />
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <label className="text-xs font-medium text-slate-600">Тип смены</label>
+                    <select {...shiftForm.register("type")} className="!w-auto !text-sm">
+                      <option value="day">Дневная</option>
+                      <option value="night">Ночная</option>
+                    </select>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {SHIFT_COLORS.map((c) => (
@@ -352,12 +360,23 @@ export default function TemplatesPage() {
                           <span>→</span>
                           <span className="bg-slate-100 px-2 py-0.5 rounded">{t.endTime}</span>
                         </div>
+                        <div className="mt-1">
+                          {((t as any).type === "night") ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 font-semibold">
+                              <Moon className="w-3 h-3" /> Ночная
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 ring-1 ring-slate-200 font-medium">
+                              Дневная
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
                         <button
                           onClick={() => {
                             setEditingShift(t);
-                            shiftForm.reset({ name: t.name, startTime: t.startTime, endTime: t.endTime, color: t.color });
+                            shiftForm.reset({ name: t.name, startTime: t.startTime, endTime: t.endTime, color: t.color, type: ((t as any).type ?? "day") as "day" | "night" });
                             setShowShiftForm(true);
                             window.scrollTo({ top: 0, behavior: "smooth" });
                           }}
