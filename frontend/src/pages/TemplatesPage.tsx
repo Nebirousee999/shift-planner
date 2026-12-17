@@ -26,7 +26,7 @@ const shiftSchema = z.object({
   startTime: z.string().regex(timeRegex),
   endTime: z.string().regex(timeRegex),
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
-  type: z.enum(["day", "night"]).default("day"),
+  type: z.enum(["day", "night"]),
 });
 type ShiftForm = z.infer<typeof shiftSchema>;
 
