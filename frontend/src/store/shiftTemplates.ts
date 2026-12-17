@@ -12,6 +12,7 @@ type State = {
     startTime: string;
     endTime: string;
     color?: string;
+    type?: "day" | "night";
   }) => Promise<void>;
   update: (
     id: string,
@@ -20,6 +21,7 @@ type State = {
       startTime: string;
       endTime: string;
       color: string;
+      type: "day" | "night";
     }>
   ) => Promise<void>;
   remove: (id: string) => Promise<void>;

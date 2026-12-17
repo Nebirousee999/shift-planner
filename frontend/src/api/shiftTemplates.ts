@@ -12,6 +12,7 @@ export const shiftTemplatesApi = {
     startTime: string;
     endTime: string;
     color?: string;
+    type?: "day" | "night";
   }): Promise<ShiftTemplate> => {
     const { data } = await api.post<ShiftTemplate>("/shift-templates", input);
     return data;
@@ -24,6 +25,7 @@ export const shiftTemplatesApi = {
       startTime: string;
       endTime: string;
       color: string;
+      type: "day" | "night";
     }>
   ): Promise<ShiftTemplate> => {
     const { data } = await api.patch<ShiftTemplate>(

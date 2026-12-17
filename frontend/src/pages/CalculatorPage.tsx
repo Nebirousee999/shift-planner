@@ -96,11 +96,12 @@ export default function CalculatorPage() {
   // чтобы не смешивать с органикой и другими кампаниями.
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const campaign = params.get("utm_campaign");
-    if (campaign?.startsWith("norma")) {
-      trackCalcEnter(campaign);
+    const isPaid = params.get("utm_medium") === "cpc" || !!params.get("yclid");
+    if (isPaid) {
+      trackCalcEnter(params.get("utm_campaign") || "");
     }
   }, [location.search]);
+
   const today = new Date();
   
   const [currentMonth, setCurrentMonth] = useState(() => {

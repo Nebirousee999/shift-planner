@@ -18,6 +18,7 @@ export type ShiftTemplate = {
   startTime: string;
   endTime: string;
   color: string;
+  type: "day" | "night" | null;
 };
 
 export type ScheduleWeek = {

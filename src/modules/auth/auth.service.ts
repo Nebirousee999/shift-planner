@@ -34,6 +34,60 @@ function nightColorFor(start: string, end: string): string {
   return "#3B82F6";
 }
 
+const CYCLE_PATTERNS: Record<string, string> = {
+  "dn4": "DNOO",
+  "ddnn2": "DDNNOO",
+  "ddnn7": "DDNNOOO",
+  "nn2": "NNOO",
+};
+
+// Возвращает паттерн смен (D/N/O) из emp.pattern (строка или массив),
+// customPattern или cycle (dn4/ddnn2/ddnn7/nn2).
+function resolveEmpPattern(empData: any): { pat: string; hasPattern: boolean } {
+  let p: any = empData?.pattern;
+  let patStr = "";
+  if (Array.isArray(p)) {
+    patStr = p.map((x: any) => String(x || "").trim().toUpperCase()).join("");
+  } else if (typeof p === "string") {
+    patStr = p.trim().toUpperCase();
+  }
+  if (!patStr || !/^[DNO]+$/.test(patStr)) {
+    const cycle = String(empData?.cycle || "").trim();
+    if (cycle === "custom" && Array.isArray(empData?.customPattern)) {
+      patStr = empData.customPattern
+        .flatMap((seg: any) => {
+          const days = Math.max(0, Number(seg?.days) || 0);
+          const t = String(seg?.type || "D").toUpperCase();
+          return Array(days).fill(t);
+        })
+        .join("");
+    } else if (CYCLE_PATTERNS[cycle]) {
+      patStr = CYCLE_PATTERNS[cycle];
+    }
+  }
+  const hasPattern = patStr.length > 0 && /^[DNO]+$/.test(patStr);
+  return { pat: patStr, hasPattern };
+}
+
+// Ночная ли смена по критерию ТК (больше половины в 22:00–06:00)
+function isNightTime(start: string, end: string): boolean {
+  const toMin = (t: string) => {
+    const [h, m] = String(t || "00:00").split(":").map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
+  let s = toMin(start);
+  let e = toMin(end);
+  if (e <= s) e += 1440;
+  const total = e - s;
+  if (total <= 0) return false;
+  let night = 0;
+  for (let t = s; t < e; t++) {
+    const h = Math.floor((t % 1440) / 60);
+    if (h >= 22 || h < 6) night++;
+  }
+  return night * 2 > total;
+}
+
 function generateTempPassword(length = 8): string {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
   return Array.from({ length }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
@@ -41,6 +95,7 @@ function generateTempPassword(length = 8): string {
 
 export const authService = {
   async register(input: { name: string; email: string; password: string; orgName: string }) {
+    input.email = input.email.trim().toLowerCase();
     // ЗАЩИТА ОТ БОТОВ: Проверяем реальность почты
     const isReal = await isValidRealEmail(input.email);
     if (!isReal) throw new Error("INVALID_EMAIL");
@@ -85,6 +140,7 @@ export const authService = {
   },
 
   async quickRegister(input: { email: string; name: string; guestData: any; mode?: string; year?: number; exportMode?: string; selectedEmpId?: string; source?: string }) {
+    input.email = input.email.trim().toLowerCase();
     // ЗАЩИТА ОТ БОТОВ: Проверяем реальность почты
     const isReal = await isValidRealEmail(input.email);
     if (!isReal) throw new Error("INVALID_EMAIL");
@@ -226,7 +282,8 @@ export const authService = {
               name: tpl.name || "Смена",
               startTime: tpl.startTime,
               endTime: tpl.endTime,
-              color: tpl.color || "#3B82F6"
+              color: tpl.color || "#3B82F6",
+              type: tpl.type ?? (isNightTime(tpl.startTime, tpl.endTime) ? "night" : "day")
             }).returning();
             templatesMap.set(tpl.id, nt.id);
           }
@@ -258,7 +315,8 @@ export const authService = {
                 tplId = templatesMap.get(tplKey);
                 if (!tplId) {
                   const [nt] = await tx.insert(shiftTemplates).values({
-                    orgId: org.id, name: `Смена ${templatesMap.size + 1}`, startTime: s.startTime, endTime: s.endTime, color: nightColorFor(s.startTime, s.endTime)
+                    orgId: org.id, name: `Смена ${templatesMap.size + 1}`, startTime: s.startTime, endTime: s.endTime, color: nightColorFor(s.startTime, s.endTime),
+                    type: isNightTime(s.startTime, s.endTime) ? "night" : "day"
                   }).returning();
                   tplId = nt.id;
                   templatesMap.set(tplKey, tplId);
@@ -341,7 +399,8 @@ export const authService = {
               name: `Смена ${templatesMap.size + 1}`,
               startTime: sTime,
               endTime: eTime,
-              color: "#3B82F6"
+              color: "#3B82F6",
+              type: "day"
             }).returning();
             templatesMap.set(key, newTpl.id);
           }
@@ -362,9 +421,11 @@ export const authService = {
           const cycleParts = (empData.cycle || "2/2").split("/");
           const workDays = Number(cycleParts[0]) || 2;
           const offDays = Number(cycleParts[1]) || 2;
-          // Паттерн дня: D — дневная смена, N — ночная, O — выходной (для циклов день/ночь)
-          const pat = typeof empData.pattern === "string" ? empData.pattern.trim().toUpperCase() : "";
-          const hasPattern = /^[DNO]+$/.test(pat);
+          // Паттерн дня: D — дневная, N — ночная, O — выходной.
+          // pattern может прийти как массив ["D","N","O","O"], строкой или через cycle/customPattern.
+          const resolved = resolveEmpPattern(empData);
+          const pat = resolved.pat;
+          const hasPattern = resolved.hasPattern;
           const cycleLen = hasPattern ? pat.length : workDays + offDays;
 
           for (let d = 0; d < 28; d++) {
@@ -391,15 +452,16 @@ export const authService = {
             const shiftEnd = dayType === "N" ? (empData.nightEnd || "06:00") : eTime;
 
             let dayTemplateId = templateId;
-            if (shiftStart !== sTime || shiftEnd !== eTime) {
-              const nKey = `${shiftStart}-${shiftEnd}`;
+            if (dayType === "N" || shiftStart !== sTime || shiftEnd !== eTime) {
+              const nKey = `night-${shiftStart}-${shiftEnd}`;
               if (!templatesMap.has(nKey)) {
                 const [nt] = await tx.insert(shiftTemplates).values({
                   orgId: org.id,
                   name: `Ночная смена ${templatesMap.size + 1}`,
                   startTime: shiftStart,
                   endTime: shiftEnd,
-                  color: "#312E81"
+                  color: "#312E81",
+                  type: "night"
                 }).returning();
                 templatesMap.set(nKey, nt.id);
               }
@@ -504,8 +566,9 @@ export const authService = {
       const nStart = emp.nightStart || "22:00";
       const nEnd = emp.nightEnd || "06:00";
 
-      const pat = typeof emp.pattern === "string" ? emp.pattern.trim().toUpperCase() : "";
-      const hasPattern = /^[DNO]+$/.test(pat);
+      const resolved = resolveEmpPattern(emp);
+      const pat = resolved.pat;
+      const hasPattern = resolved.hasPattern;
       let workDays = 2;
       let cycleLen = 4;
       if (hasPattern) {
@@ -801,13 +864,19 @@ export const authService = {
   },
 
   async login(input: { email: string; password: string }) {
+    const rawPassword = String(input.password ?? "");
     input.email = input.email.trim().toLowerCase();
-    input.password = input.password.trim();
+    input.password = rawPassword.trim();
 
     const sha = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 12);
     const cleanPassword = input.password.replace(/[\s\u200B-\u200D\uFEFF\u00A0]/g, "");
+    const passwordCandidates = Array.from(
+      new Set([rawPassword, input.password, cleanPassword].filter((x) => typeof x === "string" && x.length > 0))
+    );
 
-    const matches = await db.select().from(users).where(eq(users.email, input.email));
+    // Ищем email без учёта регистра (на случай старых записей с заглавными буквами)
+    const allByEmail = await db.select().from(users);
+    const matches = allByEmail.filter((u) => String(u.email || "").trim().toLowerCase() === input.email);
     console.log("[auth.login] email:", input.email, "| найдено пользователей:", matches.length);
     if (matches.length === 0) {
       console.log("[auth.login] пользователь не найден → INVALID_CREDENTIALS");
@@ -832,18 +901,26 @@ export const authService = {
         "| raw.sha:", sha(input.password),
         "| rawEqualTemp:", input.password === tmp,
         "| passwordHash.len:", user.passwordHash ? String(user.passwordHash).length : "NULL");
-      try {
-        if (user.passwordHash && await bcrypt.compare(cleanPassword, String(user.passwordHash))) {
-          matchedUser = user; break;
+      let userMatched = false;
+      for (const cand of passwordCandidates) {
+        try {
+          if (user.passwordHash && await bcrypt.compare(cand, String(user.passwordHash))) {
+            matchedUser = user;
+            userMatched = true;
+            break;
+          }
+        } catch (e: any) {
+          console.error("[auth.login] bcrypt.compare упал для id", user.id, ":", e?.name, "|", e?.message);
+          bcryptError = e;
         }
-        if (tmp && cleanPassword === tmp) {
+        if (tmp && cand === tmp) {
           console.warn("[auth.login] вход по tempPassword для", input.email, "id:", user.id);
-          matchedUser = user; break;
+          matchedUser = user;
+          userMatched = true;
+          break;
         }
-      } catch (e: any) {
-        console.error("[auth.login] bcrypt.compare упал для id", user.id, ":", e?.name, "|", e?.message);
-        bcryptError = e;
       }
+      if (userMatched) break;
     }
 
     if (!matchedUser) {

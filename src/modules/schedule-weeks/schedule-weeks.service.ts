@@ -7,7 +7,7 @@ import {
   users,
   locations,
 } from "../../../db/schema.js";
-import { getMonday, hoursBetween, shiftsOverlap, toDateStr } from "../../lib/time.js";
+import { getMonday, hoursBetween, shiftsOverlap, shiftsOverlapAbsolute, toDateStr } from "../../lib/time.js";
 import { messengerService } from "../../lib/messenger.service.js";
 import { notificationsService } from "../notifications/notifications.service.js";
 
@@ -145,9 +145,9 @@ export const scheduleWeeksService = {
             start: userShifts[j].startTime,
             end: userShifts[j].endTime,
           };
-          if (shiftsOverlap(a, b)) {
+          if (shiftsOverlapAbsolute(a, b)) {
             violations.push(
-              `Сотрудник ${userNameMap.get(userId) || "Неизвестный"}: пересекающиеся смены ${a.date} ${a.start}-${a.end} и ${b.start}-${b.end}`
+              `Сотрудник ${userNameMap.get(userId) || "Неизвестный"}: пересекающиеся смены ${a.date} ${a.start}–${a.end} и ${b.date} ${b.start}–${b.end}`
             );
           }
         }

@@ -1,4 +1,4 @@
-import { eq, and, or, sql } from "drizzle-orm";
+import { eq, and, or, sql, inArray } from "drizzle-orm";
 import { db } from "../../../db/client.js";
 import {
   scheduledShifts,
@@ -9,7 +9,7 @@ import {
   organizations,
   actionLogs, // <--- ДОБАВЛЕНО
 } from "../../../db/schema.js";
-import { isWithinWeek, toDateStr, shiftsOverlap } from "../../lib/time.js";
+import { isWithinWeek, toDateStr, shiftsOverlap, shiftsOverlapAbsolute } from "../../lib/time.js";
 import { messengerService } from "../../lib/messenger.service.js";
            import { notificationsService } from "../notifications/notifications.service.js";
 
@@ -28,6 +28,126 @@ function round1(n: number): number {
 }
 
 export const scheduledShiftsService = {
+  // ═══════════════════════════════════════════════════════
+  // BULK: атомарное применение сгенерированных смен.
+  //   вход:  { userId, create[], deleteIds[] }
+  //   выход: { created[], deletedIds[] }
+  // Всё в одной транзакции. Один actionLog на всю пачку.
+  // ═══════════════════════════════════════════════════════
+  async bulk(input: {
+    orgId: string;
+    requesterId: string;
+    userId: string;
+    create: Array<{
+      weekId: string;
+      templateId?: string;
+      shiftDate: string;
+      startTime: string;
+      endTime: string;
+    }>;
+    deleteIds: string[];
+  }): Promise<{ created: any[]; deletedIds: string[] }> {
+    if (input.create.length === 0 && input.deleteIds.length === 0) {
+      throw new Error("EMPTY_BULK");
+    }
+
+    // 1. Пользователь существует и принадлежит orgId
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(and(eq(users.id, input.userId), eq(users.orgId, input.orgId)));
+    if (!user) throw new Error("USER_NOT_FOUND");
+
+    // 2. Смены для удаления — существуют и принадлежат userId
+    const shiftsToDelete = input.deleteIds.length > 0
+      ? await db
+          .select()
+          .from(scheduledShifts)
+          .where(inArray(scheduledShifts.id, input.deleteIds))
+      : [];
+    if (shiftsToDelete.length !== input.deleteIds.length) {
+      throw new Error("SHIFT_NOT_FOUND");
+    }
+    if (shiftsToDelete.some((s) => s.userId !== input.userId)) {
+      throw new Error("SHIFT_NOT_OWNED");
+    }
+
+    // 3. Все затронутые недели — существуют, orgId, DRAFT
+    const allWeekIds = new Set<string>([
+      ...input.create.map((c) => c.weekId),
+      ...shiftsToDelete.map((s) => s.weekId),
+    ]);
+    const weeks = await db
+      .select()
+      .from(scheduleWeeks)
+      .where(and(eq(scheduleWeeks.orgId, input.orgId), inArray(scheduleWeeks.id, [...allWeekIds])));
+    if (weeks.length !== allWeekIds.size) throw new Error("WEEK_NOT_FOUND");
+    if (weeks.some((w) => w.status !== "DRAFT")) throw new Error("WEEK_NOT_DRAFT");
+
+    // 4. Шаблоны существуют (если заданы)
+    const templateIds = [...new Set(
+      input.create.map((c) => c.templateId).filter((id): id is string => !!id)
+    )];
+    if (templateIds.length > 0) {
+      const templates = await db
+        .select({ id: shiftTemplates.id })
+        .from(shiftTemplates)
+        .where(and(eq(shiftTemplates.orgId, input.orgId), inArray(shiftTemplates.id, templateIds)));
+      if (templates.length !== templateIds.length) throw new Error("TEMPLATE_NOT_FOUND");
+    }
+
+    // 5. Каждый create.shiftDate внутри своей недели
+    const weekById = new Map(weeks.map((w) => [w.id, w]));
+    for (const c of input.create) {
+      const w = weekById.get(c.weekId);
+      if (!w) throw new Error("WEEK_NOT_FOUND");
+      if (!isWithinWeek(c.shiftDate, toDateStr(w.weekStartDate))) {
+        throw new Error("DATE_OUT_OF_WEEK");
+      }
+    }
+
+    // 6. Транзакция: delete → insert → actionLog
+    const result = await db.transaction(async (tx) => {
+      let deletedIds: string[] = [];
+      if (input.deleteIds.length > 0) {
+        const deleted = await tx
+          .delete(scheduledShifts)
+          .where(and(eq(scheduledShifts.userId, input.userId), inArray(scheduledShifts.id, input.deleteIds)))
+          .returning({ id: scheduledShifts.id });
+        deletedIds = deleted.map((d) => d.id);
+      }
+
+      let created: any[] = [];
+      if (input.create.length > 0) {
+        const values = input.create.map((c) => ({
+          weekId: c.weekId,
+          templateId: c.templateId,
+          userId: input.userId,
+          shiftDate: c.shiftDate,
+          startTime: c.startTime,
+          endTime: c.endTime,
+          latenessMinutes: 0,
+          earlyLeaveMinutes: 0,
+          overtimeMinutes: 0,
+          isNoShow: false,
+          isUnknownAbsence: false,
+        }));
+        created = await tx.insert(scheduledShifts).values(values).returning();
+      }
+
+      await tx.insert(actionLogs).values({
+        orgId: input.orgId,
+        userId: input.requesterId,
+        actionType: "SHIFT_BULK",
+        description: `Массовое применение смен для ${user.name}: создано ${created.length}, удалено ${deletedIds.length}`,
+      });
+
+      return { created, deletedIds };
+    });
+
+    return result;
+  },
+
   async checkLimits(input: {
     orgId: string;
     userId: string;
@@ -98,12 +218,26 @@ export const scheduledShiftsService = {
       .where(and(eq(users.id, input.userId), eq(users.orgId, input.orgId)));
     if (!user) throw new Error("USER_NOT_FOUND");
 
+    // Расширенный поиск: D−1, D, D+1 — чтобы ловить кросс-полуночные
+    // пересечения (ночная на D−1 → ранняя дневная на D, ночная на D →
+    // ранняя дневная на D+1 и т.п.). Внутри одного дня работает как раньше.
+    const addDays = (dateStr: string, delta: number): string => {
+      const d = new Date(dateStr + "T00:00:00Z");
+      d.setUTCDate(d.getUTCDate() + delta);
+      return d.toISOString().slice(0, 10);
+    };
+    const targetDates = [
+      addDays(input.shiftDate, -1),
+      input.shiftDate,
+      addDays(input.shiftDate, 1),
+    ];
+
     const dayShifts = await db
       .select()
       .from(scheduledShifts)
       .where(and(
         eq(scheduledShifts.userId, input.userId),
-        eq(scheduledShifts.shiftDate, input.shiftDate),
+        inArray(scheduledShifts.shiftDate, targetDates),
       ));
 
     const filtered = input.excludeShiftId
@@ -122,7 +256,7 @@ export const scheduledShiftsService = {
         start: s.startTime,
         end: s.endTime,
       };
-      return shiftsOverlap(newShift, other);
+      return shiftsOverlapAbsolute(newShift, other);
     });
 
     return {
@@ -130,6 +264,7 @@ export const scheduledShiftsService = {
       userName: user.name,
       conflicting: overlapping.map((s) => ({
         id: s.id,
+        shiftDate: String(s.shiftDate).slice(0, 10),
         startTime: s.startTime,
         endTime: s.endTime,
       })),
@@ -362,7 +497,7 @@ export const scheduledShiftsService = {
       .select({ requireShiftApproval: organizations.requireShiftApproval })
       .from(organizations)
       .where(eq(organizations.id, input.orgId));
-    const requireApproval = orgSettings?.requireShiftApproval ?? true;
+    const requireApproval = orgSettings?.requireShiftApproval ?? false;
 
     if (week.status === "DRAFT" || isOnlyDiscipline || !requireApproval) {
       const [updated] = await db

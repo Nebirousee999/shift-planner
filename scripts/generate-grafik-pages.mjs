@@ -496,8 +496,10 @@ ym(114078577, "init", {
 (function(){
   try {
     var u = new URLSearchParams(location.search);
-    var campaign = u.get("utm_campaign");
-    if (!campaign || campaign.indexOf("norma") !== 0) return;
+    var isPaid = u.get("utm_medium") === "cpc" || !!u.get("yclid");
+    if (!isPaid) return;
+    var campaign = u.get("utm_campaign") || "";
+
     var yclid = u.get("yclid");
     document.querySelectorAll('a[href^="/calc"]').forEach(function(a){
       var l = new URL(a.getAttribute("href"), location.origin);
@@ -776,8 +778,10 @@ ym(114078577, "init", {
 (function(){
   try {
     var u = new URLSearchParams(location.search);
-    var campaign = u.get("utm_campaign");
-    if (!campaign || campaign.indexOf("norma") !== 0) return;
+    var isPaid = u.get("utm_medium") === "cpc" || !!u.get("yclid");
+    if (!isPaid) return;
+    var campaign = u.get("utm_campaign") || "";
+
     var yclid = u.get("yclid");
     document.querySelectorAll('a[href^="/calc"]').forEach(function(a){
       var l = new URL(a.getAttribute("href"), location.origin);
@@ -1046,8 +1050,10 @@ ym(114078577, "init", {
 (function(){
   try {
     var u = new URLSearchParams(location.search);
-    var campaign = u.get("utm_campaign");
-    if (!campaign || campaign.indexOf("norma") !== 0) return;
+    var isPaid = u.get("utm_medium") === "cpc" || !!u.get("yclid");
+    if (!isPaid) return;
+    var campaign = u.get("utm_campaign") || "";
+
     var yclid = u.get("yclid");
     document.querySelectorAll('a[href^="/calc"]').forEach(function(a){
       var l = new URL(a.getAttribute("href"), location.origin);
@@ -1172,8 +1178,10 @@ ym(114078577, "init", {
 (function(){
   try {
     var u = new URLSearchParams(location.search);
-    var campaign = u.get("utm_campaign");
-    if (!campaign || campaign.indexOf("norma") !== 0) return;
+    var isPaid = u.get("utm_medium") === "cpc" || !!u.get("yclid");
+    if (!isPaid) return;
+    var campaign = u.get("utm_campaign") || "";
+
     var yclid = u.get("yclid");
     document.querySelectorAll('a[href^="/calc"]').forEach(function(a){
       var l = new URL(a.getAttribute("href"), location.origin);

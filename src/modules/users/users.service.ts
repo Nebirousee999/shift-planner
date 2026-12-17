@@ -151,6 +151,7 @@ export const usersService = {
     name: string;
     email: string;
     password?: string;
+    tempPassword?: string;
     role?: "OWNER" | "MANAGER" | "EMPLOYEE";
     position?: string;
     hourlyRate?: string;
@@ -160,11 +161,11 @@ export const usersService = {
     locationIds?: string[];
     areaIds?: string[];
   }) {
+    const emailNorm = String(input.email || "").trim().toLowerCase();
     const existing = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.email, input.email));
-    if (existing.length > 0) throw new Error("EMAIL_TAKEN");
+      .select({ id: users.id, email: users.email })
+      .from(users);
+    if (existing.some((u) => String(u.email || "").trim().toLowerCase() === emailNorm)) throw new Error("EMAIL_TAKEN");
 
     // Проверка лимита сотрудников
     const [org] = await db.select().from(organizations).where(eq(organizations.id, input.orgId));
@@ -181,7 +182,7 @@ export const usersService = {
       if (effectiveTariff === "pro" && countVal >= 20) throw new Error("LIMIT_REACHED");
     }
 
-    const plainPassword = input.password ?? generateTempPassword();
+    const plainPassword = input.password ?? input.tempPassword ?? generateTempPassword();
     const passwordHash = await bcrypt.hash(plainPassword, 10);
 
     const [user] = await db
@@ -189,7 +190,7 @@ export const usersService = {
       .values({
         orgId: input.orgId,
         name: input.name,
-        email: input.email,
+        email: emailNorm,
         passwordHash,
         tempPassword: input.password ? null : plainPassword,
         isTempPasswordSent: false,
@@ -261,15 +262,19 @@ export const usersService = {
     const userSet: Record<string, any> = {};
     let generatedTempPassword = undefined;
     if (input.name !== undefined) userSet.name = input.name;
-    if (input.email !== undefined && input.email !== existing.email) {
-      userSet.email = input.email;
+    if (input.email !== undefined) {
+      const emailNorm = String(input.email || "").trim().toLowerCase();
+      if (emailNorm && emailNorm !== String(existing.email || "").trim().toLowerCase()) {
+        userSet.email = emailNorm;
+      }
     }
     
     if (input.color !== undefined) userSet.color = input.color;
-    if (input.tempPassword !== undefined) {
-      userSet.tempPassword = input.tempPassword;
-      if (input.tempPassword) {
-        userSet.passwordHash = await bcrypt.hash(input.tempPassword, 10);
+    if (input.password !== undefined || input.tempPassword !== undefined) {
+      const rawPwd = input.password !== undefined ? input.password : input.tempPassword;
+      userSet.tempPassword = input.password !== undefined ? null : (input.tempPassword ?? null);
+      if (rawPwd) {
+        userSet.passwordHash = await bcrypt.hash(String(rawPwd), 10);
         userSet.isTempPasswordSent = false;
       }
     }

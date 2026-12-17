@@ -13,7 +13,14 @@ export const shiftTemplatesService = {
         startTime: string;
         endTime: string;
         color?: string;
+        type?: "day" | "night";
     }) {
+        const existing = await db
+            .select({ id: shiftTemplates.id })
+            .from(shiftTemplates)
+            .where(and(eq(shiftTemplates.orgId, input.orgId), eq(shiftTemplates.name, input.name)));
+        if (existing.length > 0) throw new Error("TEMPLATE_NAME_TAKEN");
+
         const [template] = await db
             .insert(shiftTemplates)
             .values({
@@ -22,6 +29,7 @@ export const shiftTemplatesService = {
                 startTime: input.startTime,
                 endTime: input.endTime,
                 color: input.color ?? "#3B82F6",
+                type: input.type ?? "day",
             })
             .returning();
         return template;
@@ -34,7 +42,16 @@ export const shiftTemplatesService = {
         startTime?: string;
         endTime?: string;
         color?: string;
+        type?: "day" | "night";
     }) {
+        if (input.name !== undefined) {
+            const existing = await db
+                .select({ id: shiftTemplates.id })
+                .from(shiftTemplates)
+                .where(and(eq(shiftTemplates.orgId, input.orgId), eq(shiftTemplates.name, input.name)));
+            if (existing.some((t) => t.id !== input.id)) throw new Error("TEMPLATE_NAME_TAKEN");
+        }
+
         const [template] = await db
             .update(shiftTemplates)
             .set({
@@ -42,6 +59,7 @@ export const shiftTemplatesService = {
                 ...(input.startTime !== undefined && { startTime: input.startTime }),
                 ...(input.endTime !== undefined && { endTime: input.endTime }),
                 ...(input.color !== undefined && { color: input.color }),
+                ...(input.type !== undefined && { type: input.type }),
             })
             .where(and(eq(shiftTemplates.id, input.id), eq(shiftTemplates.orgId, input.orgId)))
             .returning();

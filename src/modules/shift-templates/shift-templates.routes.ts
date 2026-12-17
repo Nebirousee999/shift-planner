@@ -9,9 +9,27 @@ const createSchema = z.object({
     startTime: z.string().regex(timeRegex, "Формат: HH:MM"),
     endTime: z.string().regex(timeRegex, "Формат: HH:MM"),
     color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+    type: z.enum(["day", "night"]).optional(),
+}).refine((d) => d.startTime !== d.endTime, {
+    message: "Время начала и окончания не должно совпадать",
+    path: ["endTime"],
 });
 
-const updateSchema = createSchema.partial();
+const updateSchema = z.object({
+    name: z.string().min(2).max(100).optional(),
+    startTime: z.string().regex(timeRegex, "Формат: HH:MM").optional(),
+    endTime: z.string().regex(timeRegex, "Формат: HH:MM").optional(),
+    color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+    type: z.enum(["day", "night"]).optional(),
+}).refine((d) => {
+    if (d.startTime !== undefined && d.endTime !== undefined) {
+        return d.startTime !== d.endTime;
+    }
+    return true;
+}, {
+    message: "Время начала и окончания не должно совпадать",
+    path: ["endTime"],
+});
 
 export async function shiftTemplatesRoutes(app: FastifyInstance) {
     // Только авторизация, без проверки роли
@@ -32,9 +50,17 @@ export async function shiftTemplatesRoutes(app: FastifyInstance) {
             if (!parsed.success) {
                 return reply.code(400).send({ error: parsed.error.flatten() });
             }
-            const { orgId } = req.user!;
-            const template = await shiftTemplatesService.create({ ...parsed.data, orgId });
-            return reply.code(201).send(template);
+            try {
+                const { orgId } = req.user!;
+                const template = await shiftTemplatesService.create({ ...parsed.data, orgId });
+                return reply.code(201).send(template);
+            } catch (e: any) {
+                if (e.message === "TEMPLATE_NAME_TAKEN") {
+                    return reply.code(409).send({ error: "Шаблон с таким названием уже существует" });
+                }
+                app.log.error(e);
+                return reply.code(500).send({ error: "Ошибка создания шаблона" });
+            }
         }
     );
 
@@ -46,14 +72,22 @@ export async function shiftTemplatesRoutes(app: FastifyInstance) {
             if (!parsed.success) {
                 return reply.code(400).send({ error: parsed.error.flatten() });
             }
-            const { orgId } = req.user!;
-            const updated = await shiftTemplatesService.update({
-                id: req.params.id,
-                orgId,
-                ...parsed.data,
-            });
-            if (!updated) return reply.code(404).send({ error: "Шаблон не найден" });
-            return updated;
+            try {
+                const { orgId } = req.user!;
+                const updated = await shiftTemplatesService.update({
+                    id: req.params.id,
+                    orgId,
+                    ...parsed.data,
+                });
+                if (!updated) return reply.code(404).send({ error: "Шаблон не найден" });
+                return updated;
+            } catch (e: any) {
+                if (e.message === "TEMPLATE_NAME_TAKEN") {
+                    return reply.code(409).send({ error: "Шаблон с таким названием уже существует" });
+                }
+                app.log.error(e);
+                return reply.code(500).send({ error: "Ошибка обновления шаблона" });
+            }
         }
     );
 

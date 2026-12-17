@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
-  ChevronLeft, Copy, CheckCircle2, Plus, X, Trash2, Clock, CalendarDays, AlertCircle, Pencil, Check, ClipboardPaste, CopyPlus, GripVertical, Maximize2, Minimize2, Bell, Wallet, CalendarX2, Stethoscope, Info, Undo2, Loader2 } from "lucide-react";
+  ChevronLeft, Copy, CheckCircle2, Plus, X, Trash2, Clock, CalendarDays, AlertCircle, Pencil, Check, ClipboardPaste, CopyPlus, GripVertical, Maximize2, Minimize2, Bell, Wallet, CalendarX2, Stethoscope, Info, Undo2, Loader2, Lock } from "lucide-react";
 import { useWeeks } from "../store/weeks";
 import { useShiftTemplates } from "../store/shiftTemplates";
 import { useUsers } from "../store/users";
@@ -21,6 +21,7 @@ import { alertDialog, confirmDialog } from "../store/dialogs";
 import NavBar from "../components/NavBar";
 import TeamSummary from "../components/TeamSummary";
 import { weekDates, dayLabel, shortDate, fullDate } from "../lib/dates";
+import { getContinuationsByDate } from "../lib/nightContinuations";
 import { validateShiftTimes } from "../lib/time";
 import { trackEvent } from "../lib/metrika";
 
@@ -292,6 +293,8 @@ export default function WeekDetailPage() {
     updateShift,
     removeShift,
     duplicateWeek,
+    weeks,
+    fetchWeeks,
   } = useWeeks();
   const { items: templates, fetch: fetchTemplates } = useShiftTemplates();
   const { items: users, fetch: fetchUsers } = useUsers();
@@ -386,6 +389,10 @@ export default function WeekDetailPage() {
   useEffect(() => {
     if (editMode) setExpandedDate(null);
   }, [editMode]);
+
+  useEffect(() => {
+    if (activeLocationId) fetchWeeks(activeLocationId);
+  }, [activeLocationId, fetchWeeks]);
 
   // ═════════════════════════════════════════════════════════
   // СВОДКА: только активная точка
@@ -484,6 +491,19 @@ export default function WeekDetailPage() {
     const d = String(s.shiftDate).slice(0, 10);
     if (shiftsByDate[d]) shiftsByDate[d].push(s);
   }
+
+  const __prevWeekStartStr = (() => {
+    const d0 = new Date(String(activeWeek.weekStartDate).slice(0, 10) + "T00:00:00Z");
+    d0.setUTCDate(d0.getUTCDate() - 7);
+    return d0.toISOString().slice(0, 10);
+  })();
+  const __prevWeek = (weeks as any[]).find(
+    (w: any) => String(w.weekStartDate).slice(0, 10) === __prevWeekStartStr
+  );
+  const __continuationsByDate = getContinuationsByDate([
+    ...((__prevWeek as any)?.shifts ?? []),
+    ...allShifts,
+  ]);
 
   // ─── Отгулы, попадающие в диапазон этой недели ───
   const weekTimeOffs = timeOffs.filter(
@@ -1130,6 +1150,37 @@ export default function WeekDetailPage() {
           </div>
         </div>
 
+        {/* Статус публикации + кнопка снятия с публикации */}
+        {activeWeek.status === "PUBLISHED" && (
+          <div className="mb-6 bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center justify-between gap-4 flex-wrap shadow-sm animate-fade-in">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-semibold text-emerald-900 text-sm sm:text-base">
+                  Опубликована неделя
+                </div>
+                <div className="text-xs text-emerald-700 mt-0.5">
+                  Сотрудники видят расписание. Чтобы менять смены без согласования, верните неделю в черновик.
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={onRevertToDraft}
+              disabled={reverting}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 hover:border-slate-300 disabled:opacity-50 transition-all shadow-sm shrink-0"
+            >
+              {reverting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Undo2 className="w-4 h-4" />
+              )}
+              {reverting ? "Перевод..." : "В черновик"}
+            </button>
+          </div>
+        )}
+
         {/* Сводка */}
         <div className="mb-6">
           <TeamSummary users={summaryUsers}
@@ -1492,16 +1543,32 @@ export default function WeekDetailPage() {
                             </span>
                           </div>
 
-                        {/* Кнопки принятия/отклонения прямо на карточке */}
-                        {hasPending && (
+                        {/* Кнопки принятия/отклонения только для входящих запросов */}
+                        {pendingInc && (
                           <div className="mt-2 p-2 bg-amber-50 rounded border border-amber-300 shadow-md animate-fade-in" onClick={(e) => e.stopPropagation()}>
                             <div className="text-[11px] font-semibold text-amber-800 mb-1.5 flex items-center gap-1">
                               <CalendarDays className="w-3.5 h-3.5" /> Запрос на изменение
                             </div>
                             <div className="flex gap-1.5">
-                              <button onClick={(e) => { e.stopPropagation(); onApproveShiftChange(pending!.id); }} className="flex-1 bg-emerald-600 text-white text-[10px] py-1 rounded hover:bg-emerald-700 font-medium">Принять</button>
-                              <button onClick={(e) => { e.stopPropagation(); onRejectShiftChange(pending!.id); }} className="flex-1 bg-rose-100 text-rose-700 text-[10px] py-1 rounded hover:bg-rose-200 font-medium">Отклонить</button>
+                              <button onClick={(e) => { e.stopPropagation(); onApproveShiftChange(pendingInc.id); }} className="flex-1 bg-emerald-600 text-white text-[10px] py-1 rounded hover:bg-emerald-700 font-medium">Принять</button>
+                              <button onClick={(e) => { e.stopPropagation(); onRejectShiftChange(pendingInc.id); }} className="flex-1 bg-rose-100 text-rose-700 text-[10px] py-1 rounded hover:bg-rose-200 font-medium">Отклонить</button>
                             </div>
+                          </div>
+                        )}
+
+                        {/* Для исходящих запросов — статус ожидания и кнопка отмены */}
+                        {pendingOut && !pendingInc && (
+                          <div className="mt-2 p-2 bg-slate-50 rounded border border-slate-200 animate-fade-in" onClick={(e) => e.stopPropagation()}>
+                            <div className="text-[11px] font-medium text-slate-600 mb-1.5 flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5" /> Ожидает согласования сотрудника
+                            </div>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); onCancelShiftChange(pendingOut.id); }}
+                              disabled={moderating === pendingOut.id}
+                              className="w-full bg-white border border-rose-200 text-rose-600 text-[10px] py-1 rounded hover:bg-rose-50 font-medium transition-colors disabled:opacity-50"
+                            >
+                              {moderating === pendingOut.id ? "Отмена..." : "Отменить запрос"}
+                            </button>
                           </div>
                         )}
 
@@ -1583,6 +1650,32 @@ export default function WeekDetailPage() {
                             </button>
                           </div>
                         )}
+                      </div>
+                    );
+                  })}
+
+                  {(__continuationsByDate.get(date) ?? []).map((c: any) => {
+                    const cu = activeUsers.find((x: any) => x.id === c.userId);
+                    const ctpl = templates.find((t: any) => t.id === c.templateId);
+                    const cColor = cu?.color || ctpl?.color || "#3B82F6";
+                    return (
+                      <div
+                        key={c.id}
+                        onClick={(e) => e.stopPropagation()}
+                        draggable={false}
+                        title="Продолжение ночной смены — зависит от смены в предыдущем дне"
+                        className="relative rounded-lg border-2 border-dashed p-2 text-xs bg-slate-50/90 opacity-80 cursor-default select-none"
+                        style={{ borderColor: cColor + "90" }}
+                      >
+                        <div className="flex items-center gap-1 font-medium text-slate-700 flex-wrap pr-1">
+                          <Lock className="w-3 h-3 shrink-0 text-slate-500" />
+                          <span>00:00–{c.endTime}</span>
+                          <span className="text-[9px] px-1 rounded bg-slate-200 text-slate-600">продолжение</span>
+                        </div>
+                        <div className="flex flex-col mt-0.5">
+                          <span className="text-slate-800 font-medium truncate">{cu?.name ?? "—"}</span>
+                          <span className="text-slate-500 text-[10px] truncate">{cu?.position || "—"}</span>
+                        </div>
                       </div>
                     );
                   })}
@@ -1685,7 +1778,8 @@ export default function WeekDetailPage() {
 
                   {dayShifts.length === 0 &&
                     (virtualCreateByDate[date] ?? []).length === 0 &&
-                    (virtualCreateOutgoingByDate[date] ?? []).length === 0 && (
+                    (virtualCreateOutgoingByDate[date] ?? []).length === 0 &&
+                    (__continuationsByDate.get(date) ?? []).length === 0 && (
                       <div
                         className={`text-xs text-center ${
                           isExpanded ? "py-6" : "py-4"
@@ -2161,10 +2255,12 @@ function ManageShiftTemplatesModal({ onClose }: { onClose: () => void }) {
   const [newName, setNewName] = useState("");
   const [newStart, setNewStart] = useState("09:00");
   const [newEnd, setNewEnd] = useState("18:00");
+  const [newType, setNewType] = useState<"day" | "night">("day");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editStart, setEditStart] = useState("");
   const [editEnd, setEditEnd] = useState("");
+  const [editType, setEditType] = useState<"day" | "night">("day");
   const [busy, setBusy] = useState(false);
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -2172,8 +2268,9 @@ function ManageShiftTemplatesModal({ onClose }: { onClose: () => void }) {
     if (!newName.trim()) return;
     setBusy(true);
     try {
-      await create({ name: newName.trim(), startTime: newStart, endTime: newEnd });
+      await create({ name: newName.trim(), startTime: newStart, endTime: newEnd, type: newType });
       setNewName("");
+      setNewType("day");
     } catch (err: any) {
       alert(err.response?.data?.error ?? "Ошибка");
     } finally {
@@ -2191,12 +2288,13 @@ function ManageShiftTemplatesModal({ onClose }: { onClose: () => void }) {
     setEditName(item.name);
     setEditStart(item.startTime);
     setEditEnd(item.endTime);
+    setEditType(item.type === "night" ? "night" : "day");
   };
 
   const saveEdit = async () => {
     if (!editingId || !editName.trim()) return;
     try {
-      await update(editingId, { name: editName.trim(), startTime: editStart, endTime: editEnd });
+      await update(editingId, { name: editName.trim(), startTime: editStart, endTime: editEnd, type: editType });
       setEditingId(null);
     } catch (err: any) { alert(err.response?.data?.error ?? "Ошибка"); }
   };
@@ -2218,6 +2316,10 @@ function ManageShiftTemplatesModal({ onClose }: { onClose: () => void }) {
             <span className="flex items-center text-slate-400">—</span>
             <input type="time" value={newEnd} onChange={e => setNewEnd(e.target.value)} className="!text-sm !py-1.5 flex-1" required />
           </div>
+          <select value={newType} onChange={e => setNewType(e.target.value as "day" | "night")} className="!text-sm !py-1.5">
+            <option value="day">Дневная</option>
+            <option value="night">Ночная</option>
+          </select>
           <button type="submit" disabled={busy || !newName.trim()} className="mt-1 bg-brand-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-brand-700 disabled:opacity-50 flex items-center justify-center gap-1">
             <Plus className="w-3.5 h-3.5" /> Добавить
           </button>
@@ -2234,6 +2336,10 @@ function ManageShiftTemplatesModal({ onClose }: { onClose: () => void }) {
                     <input type="time" value={editStart} onChange={e => setEditStart(e.target.value)} className="!text-sm !py-1 flex-1" />
                     <input type="time" value={editEnd} onChange={e => setEditEnd(e.target.value)} className="!text-sm !py-1 flex-1" />
                   </div>
+                  <select value={editType} onChange={e => setEditType(e.target.value as "day" | "night")} className="!text-sm !py-1">
+                    <option value="day">Дневная</option>
+                    <option value="night">Ночная</option>
+                  </select>
                   <div className="flex justify-end gap-1 mt-1">
                     <button onClick={saveEdit} className="text-emerald-600 p-1 hover:bg-emerald-50 rounded text-xs font-medium">Сохранить</button>
                     <button onClick={() => setEditingId(null)} className="text-slate-400 p-1 hover:bg-slate-100 rounded text-xs">Отмена</button>
@@ -2242,7 +2348,7 @@ function ManageShiftTemplatesModal({ onClose }: { onClose: () => void }) {
               ) : (
                 <div className="flex items-center justify-between">
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-slate-900 truncate">{item.name}</div>
+                    <div className="text-sm font-medium text-slate-900 truncate">{item.name}{item.type === "night" ? " 🌙" : ""}</div>
                     <div className="text-xs text-slate-500">{item.startTime} – {item.endTime}</div>
                   </div>
                   <div className="flex items-center gap-1">

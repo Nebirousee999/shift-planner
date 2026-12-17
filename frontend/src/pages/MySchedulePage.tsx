@@ -747,7 +747,18 @@ export default function MySchedulePage() {
 
                                   {dateChanged && <div className="flex items-center gap-1 mt-1 text-[10px] flex-wrap"><CalendarDays className="w-2.5 h-2.5 text-slate-400 shrink-0" /><span className="line-through text-slate-400">{shortDate(oldDate)}</span><span className="text-slate-400">→</span><span className="text-amber-800 font-semibold">{shortDate(newDate)}</span></div>}
 
-                                  {pendingInc && <div className="mt-1.5 flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-100 rounded px-1.5 py-1 leading-tight"><Bell className="w-3 h-3 shrink-0" /><span>Требуется ваше согласие</span></div>}
+                                  {pendingInc && (
+                                    <div className="mt-1.5 p-1.5 bg-amber-100 rounded border border-amber-300 animate-fade-in">
+                                      <div className="flex items-center gap-1 text-[10px] font-semibold text-amber-800 mb-1">
+                                        <Bell className="w-3 h-3 shrink-0" />
+                                        <span>Требуется ваше согласие</span>
+                                      </div>
+                                      <div className="flex gap-1">
+                                        <button onClick={() => onApproveShiftChange(pendingInc.id)} className="flex-1 bg-emerald-600 text-white text-[10px] py-1 rounded hover:bg-emerald-700 font-medium">Принять</button>
+                                        <button onClick={() => onRejectShiftChange(pendingInc.id)} className="flex-1 bg-rose-100 text-rose-700 text-[10px] py-1 rounded hover:bg-rose-200 font-medium">Отклонить</button>
+                                      </div>
+                                    </div>
+                                  )}
                                   {pendingOut && !pendingInc && <div className="mt-1.5 flex items-center gap-1 text-[10px] font-medium text-slate-600 bg-slate-100 rounded px-1.5 py-1 leading-tight"><Clock className="w-3 h-3 shrink-0" /><span>Ожидает согласования</span></div>}
                                   
                                   {/* Блок Отгула */}

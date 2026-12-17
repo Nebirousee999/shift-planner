@@ -41,7 +41,7 @@ export const organizations = pgTable("organizations", {
   taxRate: numeric("tax_rate").default("13").notNull(),
   positionHeaderOpacity: integer("position_header_opacity").default(70).notNull(),
   positionRowOpacity: integer("position_row_opacity").default(20).notNull(),
-  requireShiftApproval: boolean("require_shift_approval").default(true).notNull(),
+  requireShiftApproval: boolean("require_shift_approval").default(false).notNull(),
   disciplineEditWindowDays: integer("discipline_edit_window_days").default(3).notNull(),
   trialEndsAt: timestamp("trial_ends_at"),
   tariffId: varchar("tariff_id", { length: 20 }).default("free").notNull(),
@@ -120,6 +120,7 @@ export const shiftTemplates = pgTable("shift_templates", {
   startTime: varchar("start_time", { length: 5 }).notNull(),
   endTime: varchar("end_time", { length: 5 }).notNull(),
   color: varchar("color", { length: 7 }).default("#3B82F6").notNull(),
+  type: text("type"),
 });
 
 // ─── SCHEDULE WEEKS ────────────────────────────────────

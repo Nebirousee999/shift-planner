@@ -13,6 +13,7 @@ import {
   Trash2,
   Copy,
   ClipboardPaste,
+  RefreshCw,
 } from "lucide-react";
 import { useWeeks } from "../store/weeks";
 import { useShiftTemplates } from "../store/shiftTemplates";
@@ -28,6 +29,8 @@ import { shiftChangeRequestsApi } from "../api/shiftChangeRequests";
 import { confirmDialog, alertDialog } from "../store/dialogs";
 import NavBar from "../components/NavBar";
 import TeamSummary from "../components/TeamSummary";
+import ShiftGeneratorModal from "../components/ShiftGeneratorModal";
+import { getContinuationsByDate } from "../lib/nightContinuations";
 
 const MONTHS_RU = [
   "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
@@ -38,6 +41,11 @@ const WEEKDAYS_RU = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 function pad2(n: number): string { return String(n).padStart(2, "0"); }
 function toDateStr(d: Date): string {
   return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+function addDaysStr(dateStr: string, delta: number): string {
+  const d = new Date(dateStr + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.toISOString().slice(0, 10);
 }
 function getMonday(date: Date): Date {
   const d = new Date(date);
@@ -72,6 +80,12 @@ function timeToMinutes(t: string): number {
   const [h, m] = t.split(":").map(Number);
   return h * 60 + m;
 }
+const isWrappingShift = (s: any): boolean => {
+  const [sh, sm] = String(s?.startTime || "00:00").split(":").map(Number);
+  const [eh, em] = String(s?.endTime || "00:00").split(":").map(Number);
+  return (eh * 60 + em) <= (sh * 60 + sm);
+};
+
 const calcHours = (start: string, end: string) => {
   const [sh, sm] = start.split(":").map(Number);
   const [eh, em] = end.split(":").map(Number);
@@ -134,18 +148,46 @@ function ShiftLines({
   const FILL_WHITE = 0.8; // сброшено патчем: цвет заливки = цвет сотрудника   // доля белого: 0 — нет, 1 — чистый белый
   const FILL_BLACK = 1; // сброшено патчем: цвет заливки = цвет сотрудника // доля чёрного: 0.5 — текущий тёмный фон
 
+  // Настройки ночных полосок:
+  const NIGHT_DARKEN = 0.55;   // доля исходного цвета (0.5 = 50/50 с чёрным)
+  const NIGHT_BAR_WHITE = 0.15; // доля белого в заливке (0 — чистый цвет, 1 — белый)
+  const NIGHT_BORDER_BLACK = 0.85;
+
+  const darken = (hex: string, k: number) => {
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return "#" + Math.round(r * k).toString(16).padStart(2, "0")
+      + Math.round(g * k).toString(16).padStart(2, "0")
+      + Math.round(b * k).toString(16).padStart(2, "0");
+  };
+
   const parsedShifts = shifts.map((s) => {
-    const [sh, sm] = s.startTime.split(":").map(Number);
-    const [eh, em] = s.endTime.split(":").map(Number);
-    let startMins = sh * 60 + sm;
-    let endMins = eh * 60 + em;
-    if (endMins <= startMins) endMins += 24 * 60;
+    const [sh, sm] = String(s.startTime).split(":").map(Number);
+    const [eh, em] = String(s.endTime).split(":").map(Number);
+    const rawStart = (sh || 0) * 60 + (sm || 0);
+    const rawEnd = (eh || 0) * 60 + (em || 0);
+    const wraps = rawEnd <= rawStart;
+    const isCont = !!s.isContinuation;
+    const isNight = wraps || isCont;
+
+    // Ночная смена рисуется двумя частями:
+    //  - на дне старта — обрезается по 24:00 (вечер 22:00–24:00);
+    //  - на следующем дне — приходит как continuation (00:00–endTime).
+    const drawStart = isCont ? 0 : rawStart;
+    const drawEnd = isCont ? rawEnd : (wraps ? 1440 : rawEnd);
+
+    const baseColor = userColorById(s.userId) || templateColorById(s.templateId) || "#3B82F6";
+    const color = isNight ? darken(baseColor, NIGHT_DARKEN) : baseColor;
 
     return {
       ...s,
-      startMins,
-      endMins,
-      color: userColorById(s.userId) || templateColorById(s.templateId) || "#3B82F6",
+      startMins: drawStart,
+      endMins: drawEnd,
+      color,
+      isNight,
+      nightBarWhite: NIGHT_BAR_WHITE,
+      nightBorderBlack: NIGHT_BORDER_BLACK,
     };
   });
 
@@ -216,7 +258,7 @@ function ShiftLines({
     return `#${to(nr)}${to(ng)}${to(nb)}`;
   };
   return (
-    <div className="absolute bottom-0 left-0 right-0 h-[64%] flex flex-col w-full pointer-events-none z-0">
+    <div className="absolute bottom-0 left-0 right-0 h-[64%] flex flex-col w-full pointer-events-none z-10">
       {lanes.map((lane, idx) => {
         const topPct = (idx / lanes.length) * 100;
         const heightPct = (1 / lanes.length) * 100;
@@ -275,8 +317,8 @@ function ShiftLines({
                   style={{
                     left: `${leftPct}%`,
                     width: `${Math.max(widthPct, 1.5)}%`,
-                    backgroundColor: mixWithWhite(s.color, 1 - BAR_WHITE),
-                    border: `${BAR_BORDER_WIDTH}px solid ${mixWithBlack(s.color, BAR_BORDER_BLACK)}`,
+                    backgroundColor: mixWithWhite(s.color, 1 - (s.isNight ? s.nightBarWhite : BAR_WHITE)),
+                    border: `${BAR_BORDER_WIDTH}px solid ${mixWithBlack(s.color, s.isNight ? s.nightBorderBlack : BAR_BORDER_BLACK)}`,
                   }}
                 />
               );
@@ -292,6 +334,7 @@ export default function WeeksPage() {
   const navigate = useNavigate();
   const {
     weeks, loading, error, fetchWeeks, createWeek, removeWeek, addShift,
+    unpublishWeek, bulkApplyShifts,
   } = useWeeks();
   const { items: templates, fetch: fetchTemplates } = useShiftTemplates();
   const { items: users, fetch: fetchUsers, bulkUpdate } = useUsers();
@@ -312,6 +355,7 @@ export default function WeeksPage() {
   const [month, setMonth] = useState(today.getUTCMonth());
 
   const [showForm, setShowForm] = useState(false);
+  const [showGenerator, setShowGenerator] = useState(false);
   const [newDate, setNewDate] = useState(today.toISOString().slice(0, 10));
   const [creating, setCreating] = useState(false);
   const [shiftChangeDates, setShiftChangeDates] = useState<Set<string>>(new Set());
@@ -320,6 +364,12 @@ export default function WeeksPage() {
     startDate: string;
     shifts: any[];
   } | null>(null);
+
+  const [visibleUserIds, setVisibleUserIds] = useState<string[] | null>(null);
+  const visibleUserSet = useMemo(
+    () => (visibleUserIds ? new Set(visibleUserIds) : null),
+    [visibleUserIds]
+  );
 
   const todayStr = today.toISOString().slice(0, 10);
 
@@ -384,6 +434,16 @@ export default function WeeksPage() {
       }));
   }, [users, summaryAreas, activeLocationId]);
 
+  // Сотрудники для модалки «Заполнить по циклу»:
+  // все с активной точки + те, кому ещё не назначена ни одна локация.
+  const generatorUsers = useMemo(() => {
+    if (!activeLocationId) return users;
+    return users.filter((u) => {
+      const locIds = u.locationIds ?? [];
+      return locIds.length === 0 || locIds.includes(activeLocationId);
+    });
+  }, [users, activeLocationId]);
+
   // 👇 ИЗМЕНЕНО: должности с цветом для подсветки
   const positionsForSummary = useMemo(() => {
     const map = new Map<string, { id: string; name: string; color: string }>();
@@ -409,6 +469,33 @@ export default function WeeksPage() {
     for (const w of weeks) map.set(String(w.weekStartDate).slice(0, 10), w);
     return map;
   }, [weeks]);
+
+  // Продолжения ночных смен (виртуальные, на фронте)
+  const continuationsByDate = useMemo(() => {
+    const allShifts: any[] = [];
+    for (const w of weeks) {
+      for (const s of w.shifts ?? []) {
+        if (visibleUserSet && !(s.userId && visibleUserSet.has(s.userId))) continue;
+        allShifts.push(s);
+      }
+    }
+    return getContinuationsByDate(allShifts);
+  }, [weeks, visibleUserSet]);
+
+  // Все смены всех недель по датам (исходные, без continuation)
+  const allShiftsByDate = useMemo(() => {
+    const map = new Map<string, any[]>();
+    for (const w of weeks) {
+      for (const s of w.shifts ?? []) {
+        if (visibleUserSet && !(s.userId && visibleUserSet.has(s.userId))) continue;
+        const dateKey = String(s.shiftDate).slice(0, 10);
+        if (!map.has(dateKey)) map.set(dateKey, []);
+        map.get(dateKey)!.push(s);
+      }
+    }
+    return map;
+  }, [weeks, visibleUserSet]);
+
 
   const templateColorById = (id: string | null): string => {
     if (!id) return "#94A3B8";
@@ -455,11 +542,14 @@ export default function WeeksPage() {
     };
   });
 
-  const totalMonthShifts = monthUserStats.reduce(
+  const visibleMonthUserStats = visibleUserSet
+    ? monthUserStats.filter((u) => visibleUserSet.has(u.id))
+    : monthUserStats;
+  const totalMonthShifts = visibleMonthUserStats.reduce(
     (acc, u) => acc + u.monthShiftsCount,
     0
   );
-  const totalMonthCost = monthUserStats.reduce(
+  const totalMonthCost = visibleMonthUserStats.reduce(
     (acc, u) => acc + u.monthCost,
     0
   );
@@ -611,16 +701,27 @@ export default function WeeksPage() {
               Нажмите на неделю — откроется график.
             </p>
           </div>
-          <button
-            onClick={() => setShowForm((v) => !v)}
-            className="inline-flex items-center gap-2 bg-brand-600 text-white px-4 py-2.5 rounded-xl hover:bg-brand-700 text-sm font-medium shadow-sm hover:shadow transition-all"
-          >
-            {showForm ? (
-              <><X className="w-4 h-4" /> Отмена</>
-            ) : (
-              <><Plus className="w-4 h-4" /> Новая неделя</>
-            )}
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={async () => {
+                if (!(await ensureLocation())) return;
+                setShowGenerator(true);
+              }}
+              className="inline-flex items-center gap-2 bg-white border border-slate-200 text-slate-700 px-4 py-2.5 rounded-xl hover:bg-slate-50 text-sm font-medium shadow-sm transition-all"
+            >
+              <RefreshCw className="w-4 h-4" /> Калькулятор смен
+            </button>
+            <button
+              onClick={() => setShowForm((v) => !v)}
+              className="inline-flex items-center gap-2 bg-brand-600 text-white px-4 py-2.5 rounded-xl hover:bg-brand-700 text-sm font-medium shadow-sm hover:shadow transition-all"
+            >
+              {showForm ? (
+                <><X className="w-4 h-4" /> Отмена</>
+              ) : (
+                <><Plus className="w-4 h-4" /> Новая неделя</>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Форма создания недели */}
@@ -709,7 +810,7 @@ export default function WeeksPage() {
             // 👇 ИЗМЕНЕНО: прозрачности из настроек организации
             headerOpacity={org?.positionHeaderOpacity ?? 70}
             rowOpacity={org?.positionRowOpacity ?? 20}
-
+            onFilteredChange={setVisibleUserIds}
           />
         </div>
 
@@ -791,14 +892,9 @@ export default function WeeksPage() {
             const StatusIcon = meta?.icon;
             const hasToday = week.some((d) => toDateStr(d) === todayStr);
 
-            const shiftsByDate = new Map<string, any[]>();
-            for (const s of existing?.shifts ?? []) {
-              const dateKey = String(s.shiftDate).slice(0, 10);
-              if (!shiftsByDate.has(dateKey)) shiftsByDate.set(dateKey, []);
-              shiftsByDate.get(dateKey)!.push(s);
-            }
-
-            const weekShifts = existing?.shifts || [];
+            const weekShifts = (existing?.shifts || []).filter(
+              (s: any) => !visibleUserSet || (s.userId && visibleUserSet.has(s.userId))
+            );
             const weekCost = weekShifts.reduce((acc, s: any) => {
               const u = users.find((x) => x.id === s.userId);
               return acc + calcHours(s.startTime, s.endTime) * (u?.hourlyRate ? Number(u.hourlyRate) : 0);
@@ -822,7 +918,9 @@ export default function WeeksPage() {
                     const isToday = dateStr === todayStr;
                     const isWeekend = i >= 5;
                     const isOtherMonth = d.getUTCMonth() !== month;
-                    const dayShifts = shiftsByDate.get(dateStr) ?? [];
+                    const dayShifts = allShiftsByDate.get(dateStr) ?? [];
+                    const dayContinuations = continuationsByDate.get(dateStr) ?? [];
+                    const shiftsForRender = [...dayShifts, ...dayContinuations];
                     const hasPendingRequest = pendingDates.has(dateStr);
 
                     const dayCost = dayShifts.reduce((acc, s) => {
@@ -833,13 +931,14 @@ export default function WeeksPage() {
                     return (
                       <div
                         key={dateStr}
-                        className={`relative pt-1 px-1 pb-0 flex flex-col h-full min-h-[110px] border-r border-slate-100 last:border-0 overflow-hidden ${
+                        className={`relative pt-1 px-1 pb-0 flex flex-col h-full min-h-[110px] border-r border-slate-100 last:border-0 ${
                           isToday ? "bg-blue-100/60" : isWeekend ? "bg-slate-50/40" : ""
                         }`}
                       >
                         <div className="absolute top-[36%] bottom-0 left-0 right-0 bg-slate-200 z-0 pointer-events-none" />
                         <div className="absolute top-0 left-0 right-0 h-[36%] bg-white z-0 pointer-events-none" />
-                        <ShiftLines shifts={dayShifts} templateColorById={templateColorById} userColorById={userColorById} />
+                        <ShiftLines shifts={shiftsForRender} templateColorById={templateColorById} userColorById={userColorById} />
+                        
 
                         {hasPendingRequest && (
                           <span
@@ -970,6 +1069,23 @@ export default function WeeksPage() {
           </div>
         </div>
       </main>
+
+      {showGenerator && activeLocationId && (
+        <ShiftGeneratorModal
+          onClose={() => setShowGenerator(false)}
+          users={generatorUsers}
+          templates={templates}
+          weeks={weeks}
+          weeksMap={weeksMap}
+          activeLocationId={activeLocationId}
+          defaultYear={year}
+          defaultMonth={month}
+          createWeek={createWeek}
+          unpublishWeek={unpublishWeek}
+          bulkApplyShifts={bulkApplyShifts}
+          fetchWeeks={fetchWeeks}
+        />
+      )}
     </div>
   );
 }

@@ -16,6 +16,7 @@ type State = {
   addShift: (input: Parameters<typeof shiftsApi.create>[0]) => Promise<ShiftUpdateResult>;
   updateShift: (id: string, patch: Parameters<typeof shiftsApi.update>[1]) => Promise<ShiftUpdateResult>;
   removeShift: (id: string) => Promise<void>;
+  bulkApplyShifts: (input: Parameters<typeof shiftsApi.bulk>[0]) => Promise<{ created: any[]; deletedIds: string[] }>;
 };
 
 export const useWeeks = create<State>((set, get) => ({
@@ -108,5 +109,10 @@ export const useWeeks = create<State>((set, get) => ({
   removeShift: async (id) => {
     await shiftsApi.remove(id);
     if (get().currentWeek) await get().fetchWeek(get().currentWeek!.id);
+  },
+
+  bulkApplyShifts: async (input) => {
+    const result = await shiftsApi.bulk(input);
+    return result;
   },
 }));

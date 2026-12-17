@@ -5,7 +5,11 @@ export type AdminUserInfo = {
   name: string;
   email: string;
   role: "OWNER" | "MANAGER" | "EMPLOYEE";
+  orgId?: string;
   orgName: string;
+  tariffId?: string | null;
+  trialEndsAt?: string | null;
+  tariffExpiresAt?: string | null;
   createdAt: string;
 };
 

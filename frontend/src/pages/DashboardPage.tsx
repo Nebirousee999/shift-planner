@@ -3,7 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import {
   Clock, CalendarDays, ChevronRight, ChevronLeft, AlertCircle,
   Timer, ArrowRightLeft, UserCircle, CalendarX2, Activity, Wallet, Banknote,
-  FileEdit, AlertTriangle, X, Check, Palmtree, Eye, Bell,
+  AlertTriangle, X, Check, Palmtree, Eye, Bell,
 } from "lucide-react";
 import { dashboardApi, type DashboardSummary } from "../api/dashboard";
 import { meApi, type MyProfile } from "../api/me";
@@ -19,6 +19,7 @@ import { useVacations } from "../store/vacations";
          import { shiftChangeRequestsApi, type ShiftChangeRequest } from "../api/shiftChangeRequests";
 import NavBar from "../components/NavBar";
 import { shortDate, dayLabel, weekDates } from "../lib/dates";
+import { getContinuationsByDate } from "../lib/nightContinuations";
 
 const MONTHS_RU = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 const WEEKDAYS_RU = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
@@ -183,8 +184,8 @@ export default function DashboardPage() {
 
   useEffect(() => {
     loadAllData();
+    if (activeLocationId) fetchWeeks(activeLocationId);
     if (!isEmployee) {
-      if (activeLocationId) fetchWeeks(activeLocationId);
       refreshNotifs();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -193,6 +194,56 @@ export default function DashboardPage() {
   const currentTimePercent = ((now.getHours() * 60 + now.getMinutes()) / (24 * 60)) * 100;
 
   const dates = data?.currentWeek ? weekDates(data.currentWeek.weekStartDate) : [];
+
+  const __prevWeek = useMemo(() => {
+    if (!data?.currentWeek?.weekStartDate) return null;
+    const d0 = new Date(String(data.currentWeek.weekStartDate).slice(0, 10) + "T00:00:00Z");
+    d0.setUTCDate(d0.getUTCDate() - 7);
+    const prevStart = d0.toISOString().slice(0, 10);
+    return weeks.find((w: any) => String(w.weekStartDate).slice(0, 10) === prevStart) ?? null;
+  }, [data?.currentWeek?.weekStartDate, weeks]);
+
+  const __continuationsByDate = useMemo(() => {
+    const list = [...((__prevWeek as any)?.shifts ?? []), ...(data?.currentWeek?.shifts ?? [])];
+    return getContinuationsByDate(list);
+  }, [__prevWeek, data?.currentWeek?.shifts]);
+
+  const __continuationShiftsForSelectedDate = useMemo(() => {
+    const list = __continuationsByDate.get(selectedDate) ?? [];
+    return list
+      .filter((c: any) => !isEmployee || c.userId === user?.id)
+      .map((c: any) => {
+        const realId = c.parentShiftId || c.id;
+        const u = data?.users?.find((x: any) => x.id === c.userId);
+        const tpl = templates.find((t: any) => t.id === c.templateId);
+        const pendingTimeOff = timeOffs.find((t: any) => t.shiftId === realId && t.status === "PENDING");
+        const pendingSwap = swapsIncomingList.find((sw: any) => sw.shiftId === realId && sw.status === "PENDING");
+        return {
+          ...c,
+          id: realId,
+          parentShiftId: realId,
+          weekId: (c as any).weekId,
+          startTime: c.startTime,
+          endTime: c.endTime,
+          userId: c.userId,
+          userName: u?.name ?? null,
+          userPosition: u?.position ?? null,
+          templateId: c.templateId,
+          templateName: tpl?.name ?? null,
+          templateColor: tpl?.color ?? null,
+          userColor: u?.color ?? null,
+          templateStartTime: "00:00",
+          templateEndTime: tpl?.endTime ?? null,
+          latenessMinutes: (c as any).latenessMinutes ?? 0,
+          earlyLeaveMinutes: (c as any).earlyLeaveMinutes ?? 0,
+          isNoShow: (c as any).isNoShow ?? false,
+          isUnknownAbsence: (c as any).isUnknownAbsence ?? false,
+          pendingTimeOff,
+          pendingSwap,
+          isContinuation: true,
+        };
+      });
+  }, [__continuationsByDate, selectedDate, isEmployee, user?.id, data?.users, templates, timeOffs, swapsIncomingList]);
   const canPrev = dates.length > 0 && selectedDate > dates[0];
   const canNext = dates.length > 0 && selectedDate < dates[6];
   const dateInWeek = dates.includes(selectedDate);
@@ -216,9 +267,9 @@ export default function DashboardPage() {
   const hourlyRate = profile?.hourlyRate ? Number(profile.hourlyRate) : 0;
 
   const shiftsForSelectedDate = useMemo(() => {
-    if (!data?.currentWeek?.shifts) return [];
-    const all = data.currentWeek.shifts;
-    return all
+    if (!data) return [];
+    const all = data.currentWeek?.shifts ?? [];
+    const normal = all
       .filter((s) => String(s.shiftDate).slice(0, 10) === selectedDate)
       .map((s) => {
         const u = data.users.find((x) => x.id === s.userId);
@@ -249,7 +300,8 @@ export default function DashboardPage() {
           pendingSwap,
         };
       });
-  }, [data, selectedDate, templates, timeOffs, swapsIncomingList]);
+    return [...normal, ...__continuationShiftsForSelectedDate];
+  }, [data, selectedDate, templates, timeOffs, swapsIncomingList, __continuationShiftsForSelectedDate]);
 
   const myShiftsToday = shiftsForSelectedDate.filter((s) => s.userId === user?.id);
   const myShiftsWeek = data?.currentWeek?.shifts?.filter((s) => s.userId === user?.id) || [];
@@ -281,7 +333,6 @@ export default function DashboardPage() {
 
     if (isOvernight) {
       if (nowM >= startM) return "active";
-      if (nowM < endM) return "active";
       return "future";
     }
 
@@ -294,7 +345,9 @@ export default function DashboardPage() {
   let isWorking = false;
   if (myShiftsToday.length > 0) {
     const activeEntry = myEntriesToday.find((te) => !te.clockOut);
-    const shift = myShiftsToday[0];
+    const activeShift = myShiftsToday.find((s) => getShiftStatus(s) === "active" && !(s.isNoShow || s.isUnknownAbsence));
+    const futureShift = myShiftsToday.find((s) => getShiftStatus(s) === "future");
+    const shift = activeShift || futureShift || myShiftsToday[0];
     const st = getShiftStatus(shift);
     const isAbsent = (shift as any).isNoShow || (shift as any).isUnknownAbsence;
     if (isAbsent) {
@@ -459,13 +512,21 @@ export default function DashboardPage() {
               </div>
               <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
                 <div className="text-right">
-                  <div className="text-xs sm:text-sm text-slate-500 uppercase tracking-wide font-medium">Смен за неделю</div>
-                  <div className="font-bold text-slate-900 text-lg sm:text-xl">{(data.currentWeek.shifts || []).length}</div>
+                  <div className="text-xs sm:text-sm text-slate-500 uppercase tracking-wide font-medium">
+                    {isEmployee ? "Моих смен" : "Смен за неделю"}
+                  </div>
+                  <div className="font-bold text-slate-900 text-lg sm:text-xl">
+                    {isEmployee ? myShiftsWeek.length : (data.currentWeek.shifts || []).length}
+                  </div>
                 </div>
                 <div className="w-px h-8 bg-slate-200" />
                 <div className="text-right pr-2">
-                  <div className="text-xs sm:text-sm text-slate-500 uppercase tracking-wide font-medium">Затраты</div>
-                  <div className="font-bold text-emerald-600 text-lg sm:text-xl">{formatMoney(weekCost)}</div>
+                  <div className="text-xs sm:text-sm text-slate-500 uppercase tracking-wide font-medium">
+                    {isEmployee ? "Мой заработок" : "Затраты"}
+                  </div>
+                  <div className="font-bold text-emerald-600 text-lg sm:text-xl">
+                    {formatMoney(isEmployee ? plannedWeek * hourlyRate : weekCost)}
+                  </div>
                 </div>
                 <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-brand-600 transition-colors" />
               </div>
@@ -477,7 +538,9 @@ export default function DashboardPage() {
                 const isSelected = date === selectedDate;
                 const allDayShifts = data.currentWeek?.shifts?.filter((s) => String(s.shiftDate).slice(0, 10) === date) || [];
                 const dayShifts = isEmployee ? allDayShifts.filter((s) => s.userId === user?.id) : allDayShifts;
-                const dayCost = calcCost(dayShifts);
+                const __dayContinuations = (__continuationsByDate.get(date) ?? []).filter((c: any) => !isEmployee || c.userId === user?.id);
+                const __miniDayShifts = [...dayShifts, ...__dayContinuations];
+                const dayCost = calcCost(__miniDayShifts);
 
                 return (
                   <div
@@ -499,7 +562,7 @@ export default function DashboardPage() {
                       </div>
                     </div>
                     <div className="text-xs sm:text-sm text-slate-600 mb-1 font-medium">
-                      {dayShifts.length} см. • {new Intl.NumberFormat("ru-RU").format(dayCost)} ₽
+                      {__miniDayShifts.length} см. • {new Intl.NumberFormat("ru-RU").format(dayCost)} ₽
                     </div>
                     <div className="relative h-24 bg-slate-50 rounded-sm border border-slate-100 p-1 overflow-hidden">
                         {(() => {
@@ -514,13 +577,14 @@ export default function DashboardPage() {
                           const fillLight = (c: string) =>
                             mixWithBlack(mixWithWhite(setSaturation(c, FILL_SAT), 1 - FILL_WHITE), FILL_BLACK);
 
-                          const parsed = dayShifts.map((s: any) => {
-                            const startMins = timeToMins(s.startTime);
+                          const parsed = [...dayShifts, ...__dayContinuations].map((s: any) => {
+                            const isCont = !!s.isContinuation;
+                            const startMins = isCont ? 0 : timeToMins(s.startTime);
                             let endMins = timeToMins(s.endTime);
-                            if (endMins <= startMins) endMins += 24 * 60;
+                            if (!isCont && endMins <= startMins) endMins += 24 * 60;
                             const u = data?.users?.find((x: any) => x.id === s.userId);
                             const tpl = templates.find((t: any) => t.id === s.templateId);
-                            return { ...s, startMins, endMins, color: u?.color || tpl?.color || "#3B82F6" };
+                            return { ...s, startMins, endMins, isCont, color: u?.color || tpl?.color || "#3B82F6" };
                           });
                           parsed.sort((a: any, b: any) => a.startMins - b.startMins);
 
@@ -695,15 +759,15 @@ export default function DashboardPage() {
             </div>
 
             <div className={`relative overflow-x-auto overflow-y-hidden ${isEmployee ? "min-h-[220px]" : "flex-1 min-h-[400px]"}`}>
-              <div className="min-w-[800px] h-full flex flex-col relative">
+              <div className="min-w-[960px] h-full flex flex-col relative">
                 <div className="absolute inset-0 pointer-events-none z-0">
                   {Array.from({ length: 25 }).map((_, i) => (
-                    <div key={i} className="absolute top-0 bottom-0 border-l border-slate-100" style={{ left: `${(i / 24) * 100}%` }} />
+                    <div key={i} className="absolute top-0 bottom-0 border-l border-slate-100" style={{ left: `calc(192px + (100% - 192px) * ${i / 24})` }} />
                   ))}
                   {selectedDate === todayDate && (
                     <>
-                      <div className="absolute top-0 bottom-0 bg-slate-900/5 left-0" style={{ width: `${currentTimePercent}%` }} />
-                      <div className="absolute top-0 bottom-0 bg-red-500 w-0.5 z-20" style={{ left: `${currentTimePercent}%` }} />
+                      <div className="absolute top-0 bottom-0 bg-slate-900/5" style={{ left: "192px", width: `calc((100% - 192px) * ${currentTimePercent / 100})` }} />
+                      <div className="absolute top-0 bottom-0 bg-red-500 w-0.5 z-20" style={{ left: `calc(192px + (100% - 192px) * ${currentTimePercent / 100})` }} />
                     </>
                   )}
                 </div>
@@ -714,7 +778,7 @@ export default function DashboardPage() {
                     if (h === 0) alignClass = "translate-x-0";
                     if (h === 24) alignClass = "-translate-x-full";
                     return (
-                      <div key={`h-${h}`} className={`absolute text-[11px] font-semibold text-slate-500 ${alignClass}`} style={{ left: `${(h / 24) * 100}%`, top: 0 }}>
+                      <div key={`h-${h}`} className={`absolute text-[11px] font-semibold text-slate-500 ${alignClass}`} style={{ left: `calc(192px + (100% - 192px) * ${h / 24})`, top: 0 }}>
                         {h}:00
                       </div>
                     );
@@ -728,10 +792,11 @@ export default function DashboardPage() {
                       <p>{isEmployee ? "У вас нет смен в этот день" : "На этот день смен нет"}</p>
                     </div>
                   ) : (
-                    todayShiftsToShow.map((shift) => {
-                      let startPct = timeToPercent(shift.startTime);
+                    todayShiftsToShow.map((shift: any) => {
+                      const __isCont = !!shift.isContinuation;
+                      let startPct = __isCont ? 0 : timeToPercent(shift.startTime);
                       let endPct = timeToPercent(shift.endTime);
-                      if (endPct <= startPct) endPct = 100;
+                      if (!__isCont && endPct <= startPct) endPct = 100;
                       const widthPct = Math.max(endPct - startPct, 1);
 
                       const st = getShiftStatus(shift);
@@ -766,7 +831,7 @@ export default function DashboardPage() {
 
                       return (
                         <div
-                          key={shift.id}
+                          key={`${shift.id}_${shift.isContinuation ? "cont" : "orig"}`}
                           onMouseEnter={() => setHoveredShift(shift)}
                           onMouseLeave={() => setHoveredShift(null)}
                           onClick={(e) => {
@@ -781,7 +846,7 @@ export default function DashboardPage() {
                               : "h-14 cursor-pointer hover:bg-slate-50/80 hover:ring-2 hover:ring-amber-400 hover:z-30"
                           }`}
                         >
-                          <div className="w-40 shrink-0 pr-2 flex items-center gap-2 relative z-30 pointer-events-none">
+                          <div className="w-48 shrink-0 pr-2 flex items-center gap-2 relative z-30 pointer-events-none">
                             <div className="relative w-7 h-7 flex items-center justify-center shrink-0">
                               <div className="w-7 h-7 rounded-full bg-slate-200 flex items-center justify-center">
                                 <UserCircle className="w-4 h-4 text-slate-500" />
@@ -793,21 +858,39 @@ export default function DashboardPage() {
                             <div className="min-w-0 bg-white/80 backdrop-blur-sm px-1.5 py-0.5 rounded">
                               <div className="text-xs font-semibold text-slate-900 truncate">{shift.userName}</div>
                               <div className="text-[10px] text-slate-500 truncate">{shift.userPosition || "Сотрудник"}</div>
+                              <div className="mt-0.5 text-[10px] font-medium truncate leading-tight">
+                                {shift.pendingTimeOff ? (
+                                  <span className="text-amber-600">Ждет отгул</span>
+                                ) : isAbsent ? (
+                                  <span className="text-rose-600">
+                                    {shift.isNoShow ? "Прогул" : "Неявка"}
+                                  </span>
+                                ) : isEnded ? (
+                                  <span className="text-slate-400">Окончена</span>
+                                ) : isStarted ? (
+                                  <span className="text-emerald-600 inline-flex items-center gap-1">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                    В работе
+                                  </span>
+                                ) : (
+                                  <span className="text-brand-600">Не началась</span>
+                                )}
+                              </div>
                             </div>
                           </div>
 
                           <div
                             className={`absolute rounded-md shadow-sm overflow-hidden z-10 flex items-center ${isEmployee ? "h-7 top-2.5" : "h-8 top-3"}`}
                             style={{
-                              left: `${startPct}%`,
-                              width: `${widthPct}%`,
+                              left: `calc(192px + (100% - 192px) * ${startPct / 100})`,
+                              width: `calc((100% - 192px) * ${widthPct / 100})`,
                               backgroundColor: barColor,
                             }}
                           >
-                            {!isAbsent && !shift.pendingTimeOff && sLateness > 0 && (
+                            {!isAbsent && !shift.pendingTimeOff && !__isCont && sLateness > 0 && (
                               <div className="absolute left-0 top-0 bottom-0 bg-rose-600/90 border-r-2 border-rose-800 z-10" style={{ width: `${latenessPct}%` }} />
                             )}
-                            {!isAbsent && !shift.pendingTimeOff && overtimeStartPct > 0 && (
+                            {!isAbsent && !shift.pendingTimeOff && !__isCont && overtimeStartPct > 0 && (
                               <div className="absolute left-0 top-0 bottom-0 bg-emerald-500/90 border-r-2 border-emerald-700 z-10" style={{ width: `${overtimeStartPct}%` }} />
                             )}
                             {!isAbsent && !shift.pendingTimeOff && sEarly > 0 && (
@@ -817,7 +900,7 @@ export default function DashboardPage() {
                               <div className="absolute right-0 top-0 bottom-0 bg-emerald-500/90 border-l-2 border-emerald-700 z-10" style={{ width: `${overtimeEndPct}%` }} />
                             )}
 
-                            <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-white truncate drop-shadow-md z-20 flex items-center gap-1.5">
+                                                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-white truncate drop-shadow-md z-20 flex items-center gap-1.5">
                               {isAbsent && <span className="font-bold">{shift.isNoShow ? "ПР" : "НН"}</span>}
                               <span 
       className={`px-1.5 py-0.5 rounded shadow-sm border ${isAbsent ? "opacity-80 font-normal" : "font-semibold"}`} 
@@ -849,26 +932,7 @@ export default function DashboardPage() {
                             </div>
                           </div>
 
-                          <div className="w-28 shrink-0 pl-2 text-right relative z-30 ml-auto pointer-events-none">
-                            <div className="bg-white/80 backdrop-blur-sm px-2 py-0.5 rounded inline-block">
-                              {shift.pendingTimeOff ? (
-                                <span className="text-[10px] font-medium text-amber-600">Ждет отгул</span>
-                              ) : isAbsent ? (
-                                <span className="text-[10px] font-medium text-rose-600">
-                                  {shift.isNoShow ? "Прогул" : "Неявка"}
-                                </span>
-                              ) : isEnded ? (
-                                <span className="text-[10px] font-medium text-slate-400">Окончена</span>
-                              ) : isStarted ? (
-                                <span className="text-[10px] font-medium text-emerald-600 flex items-center justify-end gap-1">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                  В работе
-                                </span>
-                              ) : (
-                                <span className="text-[10px] font-medium text-brand-600">Не началась</span>
-                              )}
-                            </div>
-                          </div>
+
                         </div>
                       );
                     })
@@ -897,14 +961,13 @@ export default function DashboardPage() {
               </div>
             </div>
           ) : (
-            <div className="w-full lg:w-80 shrink-0 grid grid-cols-2 gap-3 auto-rows-max">
+            <div className="w-full lg:w-28 shrink-0 flex flex-col gap-3 [&>button]:!w-28 [&>button]:!h-28 [&>button]:!p-3 [&>button]:justify-center [&>button]:overflow-hidden">
               <StatCard
                 icon={Timer}
                 label="В работе"
                 value={todayShiftsToShow.filter((s) => getShiftStatus(s) === "active" && !(s.isNoShow || s.isUnknownAbsence)).length || 0}
                 highlight
               />
-              <StatCard icon={ArrowRightLeft} label="Обмены" value={pendingSwaps.length} onClick={() => navigate("/swaps")} />
               <StatCard
                 icon={AlertCircle}
                 label="Запросы"
@@ -912,11 +975,8 @@ export default function DashboardPage() {
                 onClick={() => setShowRequestsModal(true)}
                 alert={totalRequests > 0}
               />
-              <StatCard icon={FileEdit} label="Ред. смены" value={data ? data.currentWeek?.shifts?.filter((s: any) => s.status === "REQUESTED").length || 0 : 0} onClick={() => navigate("/weeks")} />
-              <div className="col-span-2 grid grid-cols-2 gap-3">
-                <StatCard icon={CalendarDays} label="Смен за месяц" value={monthShiftsCount} />
-                <StatCard icon={Wallet} label="Затраты за месяц" value={formatMoney(monthCost)} />
-              </div>
+              <StatCard icon={CalendarDays} label="Смен за месяц" value={monthShiftsCount} />
+              <StatCard icon={Wallet} label="Затраты за месяц" value={formatMoney(monthCost)} />
             </div>
           )}
         </div>
@@ -930,6 +990,7 @@ export default function DashboardPage() {
             if (!activeLocationId) return;
             const res = await dashboardApi.summary(activeLocationId, selectedDate);
             setData(res);
+            await fetchWeeks(activeLocationId);
           }}
         />
       )}
@@ -1278,7 +1339,7 @@ function StatCard({ icon: Icon, label, value, onClick, highlight, alert }: any) 
         : "bg-white border-slate-200"
       }`}
     >
-      <div className={`w-8 h-8 rounded-lg flex items-center justify-center mb-3 ${
+      <div className={`w-8 h-8 rounded-lg flex items-center justify-center mb-2 ${
         highlight ? "bg-emerald-100 text-emerald-600"
         : alert ? "bg-amber-100 text-amber-600"
         : "bg-slate-100 text-slate-600"
@@ -1286,7 +1347,7 @@ function StatCard({ icon: Icon, label, value, onClick, highlight, alert }: any) 
         <Icon className="w-4 h-4" />
       </div>
       <div className="text-xs text-slate-500 font-medium mb-1">{label}</div>
-      <div className="text-lg font-bold text-slate-900 leading-tight">{value}</div>
+      <div className="text-base font-bold text-slate-900 leading-tight">{value}</div>
     </button>
   );
 }

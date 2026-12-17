@@ -39,7 +39,7 @@ export type LimitCheck = {
 export type OverlapCheck = {
   overlaps: boolean;
   userName: string;
-  conflicting: { id: string; startTime: string; endTime: string }[];
+  conflicting: { id: string; shiftDate: string; startTime: string; endTime: string }[];
 };
 
 export type ShiftUpdateResult =
@@ -111,6 +111,23 @@ export const shiftsApi = {
   },
   remove: async (id: string): Promise<void> => {
     await api.delete(`/scheduled-shifts/${id}`);
+  },
+  bulk: async (input: {
+    userId: string;
+    create: Array<{
+      weekId: string;
+      templateId?: string;
+      shiftDate: string;
+      startTime: string;
+      endTime: string;
+    }>;
+    deleteIds: string[];
+  }): Promise<{ created: ScheduledShift[]; deletedIds: string[] }> => {
+    const { data } = await api.post<{ created: ScheduledShift[]; deletedIds: string[] }>(
+      "/scheduled-shifts/bulk",
+      input
+    );
+    return data;
   },
   checkLimits: async (params: {
     userId: string;

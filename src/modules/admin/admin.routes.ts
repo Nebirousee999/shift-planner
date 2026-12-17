@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, inArray } from "drizzle-orm";
 import { db } from "../../../db/client.js";
 import { users, organizations } from "../../../db/schema.js";
 import { usersService } from "../users/users.service.js";
@@ -19,17 +19,30 @@ export async function adminRoutes(app: FastifyInstance) {
     }
 
     const allUsers = await db.select().from(users).orderBy(desc(users.createdAt));
-    const allOrgs = await db.select().from(organizations);
-    const orgMap = new Map(allOrgs.map(o => [o.id, o.name]));
+    const allOrgs = await db.select({
+      id: organizations.id,
+      name: organizations.name,
+      tariffId: organizations.tariffId,
+      trialEndsAt: organizations.trialEndsAt,
+      tariffExpiresAt: organizations.tariffExpiresAt,
+    }).from(organizations);
+    const orgMap = new Map(allOrgs.map((o) => [o.id, o]));
 
-    return allUsers.map((u) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      role: u.role,
-      orgName: orgMap.get(u.orgId) || "—",
-      createdAt: u.createdAt,
-    }));
+    return allUsers.map((u) => {
+      const org = orgMap.get(u.orgId);
+      return {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        orgId: u.orgId,
+        orgName: org?.name || "—",
+        tariffId: org?.tariffId ?? "free",
+        trialEndsAt: org?.trialEndsAt ?? null,
+        tariffExpiresAt: org?.tariffExpiresAt ?? null,
+        createdAt: u.createdAt,
+      };
+    });
   });
 
   // ─── Массовое удаление пользователей ───
@@ -48,17 +61,44 @@ export async function adminRoutes(app: FastifyInstance) {
     }
 
     let deletedCount = 0;
-    for (const id of userIds) {
-      const [targetUser] = await db.select({ orgId: users.orgId }).from(users).where(eq(users.id, id));
-      if (targetUser) {
-        try {
-          await usersService.remove(id, targetUser.orgId, adminId);
-          deletedCount++;
-        } catch (e) {
-          console.error("Admin delete error for user", id, e);
-        }
+    const deletedOrgIds = new Set<string>();
+
+    const targets = await db
+      .select({ id: users.id, role: users.role, orgId: users.orgId, email: users.email })
+      .from(users)
+      .where(inArray(users.id, userIds));
+
+    const ownerTargets = targets.filter((t) => t.role === "OWNER");
+    const otherTargets = targets.filter((t) => t.role !== "OWNER");
+
+    // Сначала удаляем владельцев — вместе с их организацией и всеми сотрудниками (каскад в БД)
+    for (const t of ownerTargets) {
+      if (deletedOrgIds.has(t.orgId)) continue;
+      if (t.id === adminId || t.email === superAdmin) continue;
+      try {
+        await db.delete(organizations).where(eq(organizations.id, t.orgId));
+        deletedOrgIds.add(t.orgId);
+        deletedCount++;
+      } catch (e) {
+        console.error("Admin delete org error for owner", t.id, e);
       }
     }
+
+    // Затем оставшихся сотрудников/менеджеров (если их организация уже удалена — пропускаем)
+    for (const t of otherTargets) {
+      if (deletedOrgIds.has(t.orgId)) {
+        deletedCount++;
+        continue;
+      }
+      if (t.id === adminId || t.email === superAdmin) continue;
+      try {
+        await usersService.remove(t.id, t.orgId, adminId);
+        deletedCount++;
+      } catch (e) {
+        console.error("Admin delete error for user", t.id, e);
+      }
+    }
+
     return { success: true, deletedCount };
   });
 }

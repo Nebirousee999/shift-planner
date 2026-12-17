@@ -20,6 +20,7 @@ type Props = {
   statMax: number;
   headerOpacity?: number;
   rowOpacity?: number;
+  onFilteredChange?: (ids: string[] | null) => void;
 };
 
 const FALLBACK_POS_COLOR = "#64748B";
@@ -27,6 +28,7 @@ const FALLBACK_POS_COLOR = "#64748B";
 export default function TeamSummary({
   users, areas, positions, getStat, statLabel, statMax,
   headerOpacity = 70, rowOpacity = 20,
+  onFilteredChange,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -77,6 +79,12 @@ export default function TeamSummary({
     });
   }, [areas]);
 
+  useEffect(() => {
+    if (fArea && !uniqueAreas.some((a) => a.id === fArea)) {
+      setFArea("");
+    }
+  }, [uniqueAreas, fArea]);
+
   const filtered = useMemo(() => {
     return users.filter((u) => {
       const q = search.trim().toLowerCase();
@@ -86,6 +94,11 @@ export default function TeamSummary({
       return true;
     });
   }, [users, search, fArea, fPosition]);
+
+  useEffect(() => {
+    const isFiltered = !!(search.trim() || fArea || fPosition);
+    onFilteredChange?.(isFiltered ? filtered.map((u) => u.id) : null);
+  }, [filtered, search, fArea, fPosition, onFilteredChange]);
 
   const grouped = useMemo(() => {
     const byArea = new Map<string, Map<string, SummaryUser[]>>();
