@@ -86,6 +86,25 @@ const isWrappingShift = (s: any): boolean => {
   return (eh * 60 + em) <= (sh * 60 + sm);
 };
 
+// Ночная смена: более половины времени приходится на 22:00–06:00.
+function isNightShiftByTime(start: string, end: string): boolean {
+  const toMin = (t: string) => {
+    const [h, m] = String(t || "00:00").split(":").map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
+  let s = toMin(start);
+  let e = toMin(end);
+  if (e <= s) e += 1440;
+  const total = e - s;
+  if (total <= 0) return false;
+  let night = 0;
+  for (let t = s; t < e; t++) {
+    const hour = Math.floor((t % 1440) / 60);
+    if (hour >= 22 || hour < 6) night++;
+  }
+  return night * 2 > total;
+}
+
 const calcHours = (start: string, end: string) => {
   const [sh, sm] = start.split(":").map(Number);
   const [eh, em] = end.split(":").map(Number);
@@ -169,7 +188,7 @@ function ShiftLines({
     const rawEnd = (eh || 0) * 60 + (em || 0);
     const wraps = rawEnd <= rawStart;
     const isCont = !!s.isContinuation;
-    const isNight = wraps || isCont;
+    const isNight = isCont || isNightShiftByTime(s.startTime, s.endTime);
 
     // Ночная смена рисуется двумя частями:
     //  - на дне старта — обрезается по 24:00 (вечер 22:00–24:00);
