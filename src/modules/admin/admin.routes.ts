@@ -3,6 +3,7 @@ import { eq, desc, inArray } from "drizzle-orm";
 import { db } from "../../../db/client.js";
 import { users, organizations } from "../../../db/schema.js";
 import { usersService } from "../users/users.service.js";
+import { emailLogService } from "../../lib/email-log.service.js";
 
 export async function adminRoutes(app: FastifyInstance) {
   app.addHook("preHandler", app.authenticate);
@@ -100,5 +101,21 @@ export async function adminRoutes(app: FastifyInstance) {
     }
 
     return { success: true, deletedCount };
+  });
+
+  // ─── Логи отправленных писем по пользователю ───
+  app.get("/users/:id/email-logs", async (req, reply) => {
+    const { sub: adminId } = req.user!;
+    const [admin] = await db.select({ email: users.email }).from(users).where(eq(users.id, adminId));
+
+    const superAdmin = process.env.ADMIN_EMAIL || "prihodko999@inbox.ru";
+    if (admin?.email !== superAdmin) {
+      return reply.code(403).send({ error: "Доступ только для администратора сервиса" });
+    }
+
+    const { id } = req.params as { id: string };
+    const { limit } = (req.query as { limit?: string }) || {};
+    const logs = await emailLogService.listByUser(id, limit ? Number(limit) : 100);
+    return logs;
   });
 }

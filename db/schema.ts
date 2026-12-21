@@ -12,6 +12,8 @@
   jsonb,
   text,
   primaryKey,
+  uniqueIndex,
+  index,
 } from "drizzle-orm/pg-core";
 
 // ─── ENUM ──────────────────────────────────────────────
@@ -403,3 +405,50 @@ export const userNotifications = pgTable("user_notifications", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   payload: jsonb("payload"),
 });
+
+// ─── ЛОГ ПИСЕМ ОБ ОКОНЧАНИИ ТРИАЛА ─────────────────────
+export const trialEmailLog = pgTable(
+  "trial_email_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .references(() => organizations.id, { onDelete: "cascade" })
+      .notNull(),
+    userId: uuid("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    kind: varchar("kind", { length: 20 }).notNull(), // '3d' | '1d' | '0d'
+    trialEndDate: date("trial_end_date").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    uniq: uniqueIndex("trial_email_log_uniq").on(
+      t.orgId,
+      t.userId,
+      t.kind,
+      t.trialEndDate
+    ),
+  })
+);
+
+// ─── ОБЩИЙ ЖУРНАЛ ПИСЕМ ─────────────────────────────────
+export const emailLogs = pgTable(
+  "email_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    orgId: uuid("org_id").references(() => organizations.id, { onDelete: "set null" }),
+    toEmail: varchar("to_email", { length: 255 }).notNull(),
+    subject: varchar("subject", { length: 500 }).notNull(),
+    kind: varchar("kind", { length: 50 }).notNull(), // password | welcome | support_admin | support_reply | bot_link | trial_3d | trial_1d | trial_0d
+    status: varchar("status", { length: 20 }).notNull(), // sent | error | skipped
+    messageId: varchar("message_id", { length: 255 }),
+    smtpResponse: varchar("smtp_response", { length: 500 }),
+    error: text("error"),
+    sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({
+    userSentIdx: index("email_logs_user_sent_idx").on(t.userId, t.sentAt),
+    toEmailIdx: index("email_logs_to_email_idx").on(t.toEmail),
+  })
+);

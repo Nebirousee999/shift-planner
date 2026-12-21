@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Wallet, CheckCircle2, AlertTriangle, Loader2, FlaskConical, Sparkles } from "lucide-react";
+import { Wallet, CheckCircle2, AlertTriangle, Loader2, FlaskConical, Sparkles, Tag } from "lucide-react";
 import { useAuth } from "../store/auth";
 import { paymentsApi, type CurrentSubscription, type Payment } from "../api/payments";
 import { api } from "../api/client";
 import { trackEvent } from "../lib/metrika";
 import NavBar from "../components/NavBar";
+import { PROMO_CODE, PROMO_DISCOUNT_PERCENT, applyPromoDiscount, usePromoCountdown } from "../lib/promo";
 
 const TARIFFS = {
   free: {
@@ -92,6 +93,12 @@ export default function WalletPage() {
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState<string | null>(null);
   const [yearly, setYearly] = useState(false);
+  const __rawPromo = (searchParams.get("promo") ?? "").trim();
+  const promoFromQuery = (__rawPromo === "${PROMO_CODE}" ? PROMO_CODE : __rawPromo).toUpperCase();
+  const [promoInput, setPromoInput] = useState(promoFromQuery);
+  const [promoApplied, setPromoApplied] = useState(promoFromQuery === PROMO_CODE.toUpperCase());
+  const [promoError, setPromoError] = useState(false);
+  const promoCountdown = usePromoCountdown();
 
   useEffect(() => {
     Promise.all([paymentsApi.current(), paymentsApi.history()])
@@ -157,9 +164,11 @@ export default function WalletPage() {
     const useYearly = overrideYearly !== undefined ? overrideYearly : yearly;
     setPaying(tariffId);
     try {
-      const amount = useYearly ? PRICES[tariffId].yearly : PRICES[tariffId].monthly;
-      const desc = `Тариф ${TARIFFS[tariffId].name} на ${useYearly ? "год" : "месяц"}`;
-      const { confirmationUrl } = await paymentsApi.create(tariffId, amount, desc);
+      const baseAmount = useYearly ? PRICES[tariffId].yearly : PRICES[tariffId].monthly;
+      const discountApplicable = promoApplied && promoCountdown.isActive && tariffId === "pro";
+      const amount = discountApplicable ? applyPromoDiscount(baseAmount) : baseAmount;
+      const desc = `Тариф ${TARIFFS[tariffId].name} на ${useYearly ? "год" : "месяц"}${discountApplicable ? ` (промокод ${PROMO_CODE}, -${PROMO_DISCOUNT_PERCENT}%)` : ""}`;
+      const { confirmationUrl } = await paymentsApi.create(tariffId, amount, desc, discountApplicable ? PROMO_CODE : undefined);
       window.location.href = confirmationUrl;
     } catch (e: any) {
       alert(e.response?.data?.error ?? "Ошибка создания платежа");
@@ -354,6 +363,8 @@ export default function WalletPage() {
   const meta = TARIFFS[currentTariffId];
   const isPaid = currentTariffId !== "free";
   const expired = current?.tariffExpiresAt && !current.isActive;
+  const proBasePrice = yearly ? PRICES.pro.yearly : PRICES.pro.monthly;
+  const proFinalPrice = promoApplied ? applyPromoDiscount(proBasePrice) : proBasePrice;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -398,6 +409,59 @@ export default function WalletPage() {
             </button>
 
             {showEmailInput && pendingAction?.type === 'trial' && (guestEmailPanel)}
+          </div>
+        )}
+
+        {currentTariffId !== "business" && (
+          <div className="mb-6 rounded-2xl p-4 bg-gradient-to-r from-violet-50 to-brand-50 border-2 border-violet-200">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-violet-100 flex items-center justify-center shrink-0">
+                <Tag className="w-4 h-4 text-violet-700" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="font-semibold text-slate-900 flex items-center gap-2 flex-wrap">
+                  Новогодняя скидка {PROMO_DISCOUNT_PERCENT}% на тариф Pro
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-semibold">
+                    осталось {promoCountdown.text}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-600 mt-1">
+                  Промокод <b>{PROMO_CODE}</b> — скидка {PROMO_DISCOUNT_PERCENT}% на тариф Pro.
+                  {promoApplied && (
+                    <span className="ml-1 text-emerald-700 font-semibold">
+                      Pro: {fmtMoney(proFinalPrice)} / {yearly ? "год" : "мес"}
+                    </span>
+                  )}
+                </div>
+                <div className="flex gap-2 mt-3 flex-wrap items-center">
+                  <input
+                    value={promoInput}
+                    onChange={(e) => { setPromoInput(e.target.value); setPromoError(false); }}
+                    placeholder="Введите промокод"
+                    className="py-1.5 px-3 text-sm w-full max-w-xs rounded-lg bg-white border border-violet-300"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ok = promoInput.trim().toUpperCase() === PROMO_CODE.toUpperCase();
+                      setPromoApplied(ok);
+                      setPromoError(!ok);
+                    }}
+                    className="px-4 py-1.5 rounded-lg bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors whitespace-nowrap"
+                  >
+                    Применить
+                  </button>
+                  {promoApplied && (
+                    <span className="text-emerald-700 text-xs font-semibold flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Промокод применён
+                    </span>
+                  )}
+                  {promoError && (
+                    <span className="text-rose-600 text-xs font-semibold">Промокод не найден</span>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -463,7 +527,10 @@ export default function WalletPage() {
               >
                 {paying === "pro" && <Loader2 className="w-4 h-4 animate-spin" />}
                 {currentTariffId === "free" ? "Оформить Pro" : "Продлить Pro"} —{" "}
-                {fmtMoney(yearly ? PRICES.pro.yearly : PRICES.pro.monthly)} / {yearly ? "год" : "мес"}
+                {fmtMoney(proFinalPrice)} / {yearly ? "год" : "мес"}
+                {promoApplied && (
+                  <span className="line-through opacity-60 text-xs ml-1">{fmtMoney(proBasePrice)}</span>
+                )}
               </button>
               {currentTariffId === "pro" && (
                 <button

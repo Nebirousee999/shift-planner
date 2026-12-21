@@ -2,21 +2,32 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { db } from "../../../db/client.js";
 import { payments, users } from "../../../db/schema.js";
-import { eq, desc } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { yookassaService } from "../../lib/yookassa.js";
 import { paymentsService } from "./payments.service.js";
+
+const PROMO_CODES: Record<string, { discountPercent: number; tariffIds: string[]; endsAt?: string }> = {
+  NEW2027_TRIAL65: { discountPercent: 65, tariffIds: ["pro"] },
+};
+
+const BASE_PRICES: Record<string, { monthly: number; yearly: number }> = {
+  pro: { monthly: 990, yearly: 9480 },
+  business: { monthly: 2490, yearly: 23880 },
+};
+
+const TARIFF_PRICES: Record<string, number[]> = {
+  pro: [990, 9480, 1, 2],
+  business: [2490, 23880, 1, 2],
+};
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const createSchema = z.object({
   tariffId: z.enum(["pro", "business"]),
   amount: z.number().positive(),
   description: z.string().min(1).max(255),
+  promoCode: z.string().trim().max(50).optional().nullable(),
 });
-
-// Цены для проверки (защита от подмены суммы на фронте)
-const TARIFF_PRICES: Record<string, number[]> = {
-  pro: [990, 9480, 1, 2], // 1 и 2 ₽ — для тестовой оплаты
-  business: [2490, 23880, 1, 2],
-};
 
 export async function paymentsRoutes(app: FastifyInstance) {
   app.addHook("preHandler", app.authenticate);
@@ -28,41 +39,76 @@ export async function paymentsRoutes(app: FastifyInstance) {
     }
 
     const { tariffId, amount, description } = parsed.data;
+    const promoCodeRaw = (parsed.data.promoCode || "").trim().toUpperCase();
     const { sub: userId, orgId } = req.user!;
 
-    // Проверяем сумму на сервере — не доверяем фронту
-    if (TARIFF_PRICES[tariffId] && !TARIFF_PRICES[tariffId].includes(amount)) {
-      return reply.code(400).send({ error: "Неверная сумма для тарифа" });
+    let discountPercent = 0;
+    let promoCode: string | null = null;
+    if (promoCodeRaw) {
+      const promo = PROMO_CODES[promoCodeRaw];
+      if (!promo) return reply.code(400).send({ error: "Промокод не найден" });
+      if (!promo.tariffIds.includes(tariffId)) {
+        return reply.code(400).send({ error: "Промокод действует только на тариф Pro" });
+      }
+      discountPercent = promo.discountPercent;
+      promoCode = promoCodeRaw;
     }
-    // Определяем год по сумме ИЛИ по слову "год" в описании (для тестов)
-    const isYearly = amount > 5000 || description.toLowerCase().includes("год");
+
+    const base = BASE_PRICES[tariffId];
+    if (!base) return reply.code(400).send({ error: "Неизвестный тариф" });
+
+    const descLower = description.toLowerCase();
+    const descSaysYear = descLower.includes("год") || descLower.includes("year");
+    let isYearly = amount > 5000 || descSaysYear;
+
+    if (discountPercent > 0) {
+      const monthlyDiscounted = round2(base.monthly * (1 - discountPercent / 100));
+      const yearlyDiscounted = round2(base.yearly * (1 - discountPercent / 100));
+      const matchesMonthly = Math.abs(amount - monthlyDiscounted) < 0.01;
+      const matchesYearly = Math.abs(amount - yearlyDiscounted) < 0.01;
+      if (matchesYearly) isYearly = true;
+      else if (matchesMonthly) isYearly = false;
+      else if (descSaysYear) isYearly = true;
+      else return reply.code(400).send({ error: "Неверная сумма с учётом промокода" });
+      const expected = isYearly ? yearlyDiscounted : monthlyDiscounted;
+      if (Math.abs(amount - expected) >= 0.01) {
+        return reply.code(400).send({ error: "Неверная сумма с учётом промокода" });
+      }
+    } else {
+      const allowed = TARIFF_PRICES[tariffId] || [];
+      if (!allowed.includes(amount)) {
+        return reply.code(400).send({ error: "Неверная сумма для тарифа" });
+      }
+      isYearly = amount > 5000 || descSaysYear;
+    }
+
     const periodDays = isYearly ? 365 : 30;
+    const finalAmount = discountPercent > 0 ? round2(amount) : amount;
 
     try {
-      // 🔥 Получаем email пользователя для чека по 54-ФЗ
       const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId));
       const email = user?.email || "test@shift-planner.ru";
 
       const payment = await yookassaService.createPayment({
-        amount,
+        amount: finalAmount,
         description,
-        returnUrl: `${process.env.FRONTEND_URL ?? "http://localhost:5173"}/payment/success`,
+        returnUrl: (process.env.FRONTEND_URL ?? "http://localhost:5173") + "/payment/success",
         metadata: {
           userId,
           orgId,
           tariffId,
           periodDays: periodDays.toString(),
           isYearly: isYearly.toString(),
+          ...(promoCode ? { promoCode, discountPercent: String(discountPercent) } : {}),
         },
-        // 🔥 Формируем чек для ЮKassa
         receipt: {
           customer: { email },
           items: [
             {
-              description: description,
+              description,
               quantity: "1.00",
-              amount: { value: amount.toFixed(2), currency: "RUB" },
-              vat_code: 1, // 1 = Без НДС (если у тебя ОСНО и 20%, поменяй на 4)
+              amount: { value: finalAmount.toFixed(2), currency: "RUB" },
+              vat_code: 1,
               payment_subject: "service",
               payment_mode: "full_payment",
             },
@@ -70,19 +116,19 @@ export async function paymentsRoutes(app: FastifyInstance) {
         },
       });
 
-      // Сохраняем в БД
       await db.insert(payments).values({
         userId,
         yookassaId: payment.id,
-        amount: amount.toFixed(2),
+        amount: finalAmount.toFixed(2),
         status: payment.status,
         description,
-        metadata: { 
-          tariffId, 
-          orgId, 
-          periodDays: periodDays.toString(), 
-          isYearly: isYearly.toString() 
-        }, // 🔥 ТЕПЕРЬ СОХРАНЯЕМ ПЕРИОД В БАЗУ
+        metadata: {
+          tariffId,
+          orgId,
+          periodDays: periodDays.toString(),
+          isYearly: isYearly.toString(),
+          ...(promoCode ? { promoCode, discountPercent: String(discountPercent) } : {}),
+        },
       });
 
       return {
@@ -124,7 +170,6 @@ export async function paymentsRoutes(app: FastifyInstance) {
     return paymentsService.current(orgId);
   });
 
-  // История платежей пользователя
   app.get("/history", async (req) => {
     const { sub: userId } = req.user!;
     const { eq, desc } = await import("drizzle-orm");

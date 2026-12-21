@@ -169,6 +169,13 @@
       "when": 1794685205764,
       "tag": "0023_skinny_blur",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797839066251,
+      "tag": "0024_cheerful_marrow",
+      "breakpoints": true
     }
   ]
 }

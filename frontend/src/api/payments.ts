@@ -7,6 +7,7 @@ export type CurrentSubscription = {
   daysLeft: number | null;
   maxLocations: number;
   hasAnyPayment: boolean;
+  isTrial?: boolean;
 };
 
 export type Payment = {
@@ -30,10 +31,10 @@ export const paymentsApi = {
     const { data } = await api.get<Payment[]>("/payments/history");
     return data;
   },
-  create: async (tariffId: "pro" | "business", amount: number, description: string) => {
+  create: async (tariffId: "pro" | "business", amount: number, description: string, promoCode?: string) => {
     const { data } = await api.post<{ paymentId: string; confirmationUrl: string }>(
       "/payments/create",
-      { tariffId, amount, description }
+      { tariffId, amount, description, ...(promoCode ? { promoCode } : {}) }
     );
     return data;
   },

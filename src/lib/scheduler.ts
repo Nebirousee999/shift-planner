@@ -2,6 +2,7 @@ import { db } from "../../db/client.js";
 import { scheduledShifts } from "../../db/schema.js";
 import { eq, and, isNotNull } from "drizzle-orm";
 import { messengerService } from "./messenger.service.js";
+import { runTrialReminders } from "./trial-reminder.service.js";
 
 const sentReminders = new Set<string>();
 
@@ -33,4 +34,14 @@ export function startScheduler() {
       }
     } catch (e) { console.error("Scheduler error:", e); }
   }, 60000);
+
+  // Триал-рассылки: каждые 15 мин, окно 9–21 МСК, идемпотентно через trial_email_log
+  setInterval(async () => {
+    try { await runTrialReminders(); }
+    catch (e) { console.error("Trial scheduler error:", e); }
+  }, 15 * 60 * 1000);
+
+  setTimeout(() => {
+    runTrialReminders().catch((e) => console.error("Trial scheduler initial error:", e));
+  }, 30 * 1000);
 }

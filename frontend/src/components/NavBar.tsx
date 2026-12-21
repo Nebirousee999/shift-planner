@@ -16,6 +16,7 @@ import { confirmDialog } from "../store/dialogs";
 import { useState, useRef } from "react";
 import LocationSwitcher from "./LocationSwitcher";
 import NotificationBell from "./NotificationBell";
+import TariffStatusStrip from "./TariffStatusStrip";
 
 type TabLink = {
   path: string;
@@ -429,7 +430,8 @@ export default function NavBar() {
     return (
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30 backdrop-blur-sm bg-white/90">
       {guestBanner}
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 sm:py-3 flex items-center justify-between gap-2 sm:gap-4 flex-wrap sm:flex-nowrap">
+        {(!isGuest || emailAttached) && !isDemo && <TariffStatusStrip />}
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 sm:py-4 flex items-center justify-between gap-2 sm:gap-4 flex-wrap sm:flex-nowrap">
           <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
             <button onClick={() => navigate(prefix + "/dashboard")} className="flex items-center gap-2 shrink-0">
               <img src="/favicon.svg" alt="Логотип" className="w-8 h-8 object-contain" />
@@ -512,7 +514,8 @@ export default function NavBar() {
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-30 backdrop-blur-sm bg-white/95">
       {guestBanner}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
+      {(!isGuest || emailAttached) && !isDemo && <TariffStatusStrip />}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-6 min-w-0">
           <button onClick={() => navigate(prefix + "/dashboard")} className="flex items-center gap-2 shrink-0">
             <img src="/favicon.svg" alt="Логотип" className="w-8 h-8 rounded-lg object-cover" />

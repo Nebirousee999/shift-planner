@@ -1,8 +1,9 @@
 import { useEffect, useState, useMemo, useRef } from "react";
-import { Database, Search, Filter, Loader2, Users, X, Trash2, Shield, User, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { Database, Search, Filter, Loader2, Users, X, Trash2, Shield, User, CalendarDays, ChevronLeft, ChevronRight, Mail } from "lucide-react";
 import { adminApi, type AdminUserInfo } from "../api/admin";
 import NavBar from "../components/NavBar";
 import { confirmDialog, alertDialog } from "../store/dialogs";
+import EmailLogsModal from "../components/EmailLogsModal";
 
 const ROLE_LABELS: Record<string, string> = {
   OWNER: "Владелец",
@@ -206,6 +207,7 @@ export default function AdminDatabasePage() {
 
   // Выделение
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [emailLogsTarget, setEmailLogsTarget] = useState<AdminUserInfo | null>(null);
 
   // Период для счётчика новых пользователей
   const [periodMode, setPeriodMode] = useState<"today" | "yesterday" | "custom">("today");
@@ -293,6 +295,13 @@ export default function AdminDatabasePage() {
     } else {
       setSelected(new Set(filtered.map((u) => u.id)));
     }
+  };
+
+  const onOpenEmailLogs = () => {
+    if (selected.size !== 1) return;
+    const id = Array.from(selected)[0];
+    const user = data.find((u) => u.id === id) || null;
+    if (user) setEmailLogsTarget(user);
   };
 
   const onDeleteSelected = async () => {
@@ -586,13 +595,23 @@ export default function AdminDatabasePage() {
             <div className="text-sm font-medium text-brand-900">
               Выбрано профилей: <b>{selected.size}</b>
             </div>
-            <button
-              onClick={onDeleteSelected}
-              disabled={deleting}
-              className="inline-flex items-center gap-2 bg-rose-600 text-white px-4 py-2 rounded-xl hover:bg-rose-700 disabled:opacity-50 text-sm font-medium transition-colors shadow-sm"
-            >
-              <Trash2 className="w-4 h-4" /> {deleting ? "Удаление..." : "Удалить выбранных"}
-            </button>
+            <div className="flex items-center gap-2">
+              {selected.size === 1 && (
+                <button
+                  onClick={onOpenEmailLogs}
+                  className="inline-flex items-center gap-2 bg-white border border-brand-300 text-brand-700 px-4 py-2 rounded-xl hover:bg-brand-50 text-sm font-medium transition-colors shadow-sm"
+                >
+                  <Mail className="w-4 h-4" /> Логи писем
+                </button>
+              )}
+              <button
+                onClick={onDeleteSelected}
+                disabled={deleting}
+                className="inline-flex items-center gap-2 bg-rose-600 text-white px-4 py-2 rounded-xl hover:bg-rose-700 disabled:opacity-50 text-sm font-medium transition-colors shadow-sm"
+              >
+                <Trash2 className="w-4 h-4" /> {deleting ? "Удаление..." : "Удалить выбранных"}
+              </button>
+            </div>
           </div>
         )}
 
@@ -675,6 +694,13 @@ export default function AdminDatabasePage() {
         </div>
 
       </main>
+
+      {emailLogsTarget && (
+        <EmailLogsModal
+          user={emailLogsTarget}
+          onClose={() => setEmailLogsTarget(null)}
+        />
+      )}
     </div>
   );
 }

@@ -3,10 +3,11 @@ import { useNavigate, Link } from "react-router-dom";
 import {
   Clock, CalendarDays, ChevronRight, ChevronLeft, AlertCircle,
   Timer, ArrowRightLeft, UserCircle, CalendarX2, Activity, Wallet, Banknote,
-  AlertTriangle, X, Check, Palmtree, Eye, Bell,
+  AlertTriangle, X, Check, Palmtree, Eye, Bell, Tag,
 } from "lucide-react";
 import { dashboardApi, type DashboardSummary } from "../api/dashboard";
 import { meApi, type MyProfile } from "../api/me";
+import { paymentsApi, type CurrentSubscription } from "../api/payments";
 import { shiftsApi } from "../api/weeks";
 import { useAuth } from "../store/auth";
 import { useWeeks } from "../store/weeks";
@@ -20,6 +21,7 @@ import { useVacations } from "../store/vacations";
 import NavBar from "../components/NavBar";
 import { shortDate, dayLabel, weekDates } from "../lib/dates";
 import { getContinuationsByDate } from "../lib/nightContinuations";
+import { PROMO_CODE, PROMO_DISCOUNT_PERCENT, usePromoCountdown } from "../lib/promo";
 
 const MONTHS_RU = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 const WEEKDAYS_RU = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
@@ -143,11 +145,29 @@ export default function DashboardPage() {
   const [hoveredShift, setHoveredShift] = useState<any | null>(null);
   const [showRequestsModal, setShowRequestsModal] = useState(false);
            const [pendingShiftChanges, setPendingShiftChanges] = useState<ShiftChangeRequest[]>([]);
+  const [subscription, setSubscription] = useState<CurrentSubscription | null>(null);
+  const [showPromoModal, setShowPromoModal] = useState(false);
+  const promoCountdown = usePromoCountdown();
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!isEmployee) {
+      paymentsApi.current().then(setSubscription).catch(() => setSubscription(null));
+    }
+  }, [isEmployee]);
+
+  useEffect(() => {
+    if (isEmployee || !subscription) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const dismissed = localStorage.getItem("trialPromoModalDismissed");
+    if (!subscription.isTrial && subscription.tariffId === "free" && dismissed !== today) {
+      setShowPromoModal(true);
+    }
+  }, [subscription, isEmployee]);
 
   useEffect(() => {
     fetchLocations();
@@ -389,6 +409,10 @@ export default function DashboardPage() {
     });
   });
 
+  const isProSubscription = !!subscription && (subscription.isTrial || (subscription.tariffId === "pro" && subscription.isActive));
+  const proDaysLeft = isProSubscription ? (subscription?.daysLeft ?? null) : null;
+  const showTrialPromoBanner = !isEmployee && !!subscription && isProSubscription && proDaysLeft !== null && proDaysLeft >= 0 && proDaysLeft <= 3;
+
   if (loading) return <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-500">Загрузка...</div>;
 
   let hoveredOvertime = 0;
@@ -483,6 +507,27 @@ export default function DashboardPage() {
       <NavBar />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
+        {showTrialPromoBanner && (
+          <div className="bg-gradient-to-r from-violet-50 to-brand-50 border border-violet-200 rounded-2xl p-4 flex items-start gap-3 shadow-sm">
+            <div className="w-9 h-9 rounded-xl bg-violet-100 flex items-center justify-center shrink-0">
+              <Tag className="w-4 h-4 text-violet-700" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-slate-900 flex items-center gap-2 flex-wrap">
+                {proDaysLeft === 0 ? "Тариф Pro заканчивается сегодня" : `Тариф Pro заканчивается через ${proDaysLeft} ${proDaysLeft === 1 ? "день" : (proDaysLeft ?? 0) < 5 ? "дня" : "дней"}`}
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-semibold">
+                  осталось {promoCountdown.text}
+                </span>
+              </div>
+              <div className="text-xs text-slate-600 mt-1">
+                Промокод <b>{PROMO_CODE}</b> — скидка {PROMO_DISCOUNT_PERCENT}% на тариф Pro.
+              </div>
+            </div>
+            <Link to={`/wallet?promo=${PROMO_CODE}`} className="shrink-0 inline-flex items-center gap-1.5 bg-brand-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-brand-700 transition-colors">
+              Продлить со скидкой
+            </Link>
+          </div>
+        )}
         {data?.currentWeek && data.currentWeek.status !== "PUBLISHED" && (
           <div className="bg-red-50 border border-red-200 text-red-600 p-4 rounded-xl text-sm font-medium flex items-center gap-2 shadow-sm animate-fade-in">
             <AlertCircle className="w-5 h-5 shrink-0" />
@@ -981,6 +1026,45 @@ export default function DashboardPage() {
           )}
         </div>
       </main>
+
+      {showPromoModal && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+          onClick={() => { localStorage.setItem("trialPromoModalDismissed", new Date().toISOString().slice(0, 10)); setShowPromoModal(false); }}
+        >
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start gap-4">
+              <div className="w-11 h-11 rounded-xl bg-violet-50 flex items-center justify-center shrink-0">
+                <Tag className="w-5 h-5 text-violet-700" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-semibold text-slate-900 text-lg">Пробный период закончился</h3>
+                <p className="text-sm text-slate-600 mt-1">
+                  Новогодняя скидка {PROMO_DISCOUNT_PERCENT}% на тариф Pro по промокоду <b>{PROMO_CODE}</b>.
+                </p>
+                <div className="mt-2 text-xs text-rose-700 font-semibold">
+                  До конца акции: {promoCountdown.isActive ? promoCountdown.text : "акция завершена"}
+                </div>
+              </div>
+            </div>
+            <div className="flex gap-2 mt-5">
+              <button
+                onClick={() => { localStorage.setItem("trialPromoModalDismissed", new Date().toISOString().slice(0, 10)); setShowPromoModal(false); }}
+                className="flex-1 px-4 py-2.5 rounded-xl text-slate-600 hover:bg-slate-100 text-sm font-medium border border-slate-200"
+              >
+                Позже
+              </button>
+              <Link
+                to={`/wallet?promo=${PROMO_CODE}`}
+                onClick={() => { localStorage.setItem("trialPromoModalDismissed", new Date().toISOString().slice(0, 10)); setShowPromoModal(false); }}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 text-center"
+              >
+                К оплате
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
 
       {disciplineShift && (
         <DisciplineModal
