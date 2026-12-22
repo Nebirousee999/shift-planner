@@ -151,6 +151,31 @@ export async function paymentsRoutes(app: FastifyInstance) {
       const { organizations } = await import("../../../db/schema.js");
       const { eq } = await import("drizzle-orm");
 
+      const [org] = await db
+        .select({ trialEndsAt: organizations.trialEndsAt, tariffExpiresAt: organizations.tariffExpiresAt })
+        .from(organizations)
+        .where(eq(organizations.id, orgId));
+
+      if (!org) {
+        return reply.code(404).send({ error: "Организация не найдена" });
+      }
+
+      // 🛡️ Триал уже использовался (даже если истёк) — запрещаем повторно
+      if (org.trialEndsAt) {
+        return reply.code(409).send({
+          error: "Пробный период уже был использован",
+          code: "TRIAL_ALREADY_USED",
+        });
+      }
+
+      // 🛡️ У организации когда-либо была платная подписка
+      if (org.tariffExpiresAt) {
+        return reply.code(409).send({
+          error: "Пробный период недоступен после платной подписки",
+          code: "TRIAL_NOT_AVAILABLE",
+        });
+      }
+
       const trialEndsAt = new Date();
       trialEndsAt.setDate(trialEndsAt.getDate() + 14);
 

@@ -1,8 +1,7 @@
-// add-navbar-tariff-strip.mjs
-// 1) TariffStatusStrip в NavBar (всегда: "Текущий тариф pro: осталось 14 дней").
-// 2) NavBar чуть выше (padding +8px).
-// 3) Плашка на дашборде: только за 3 дня до окончания активного Pro.
-// 4) Фикс литерала ${PROMO_CODE} в ссылке.
+// apply-trial-fixes.mjs
+// 1) start-trial: запрет повторного запуска триала (после перехода pro→free или после оплаты)
+// 2) sendTrialEndingEmail: switch вместо if/else (default → return false)
+// 3) runTrialReminders: guard от лишних писем (daysLeft < 0 и 0d после окончания триала)
 import fs from 'fs';
 import path from 'path';
 
@@ -17,180 +16,222 @@ const write = (p, content, hadCRLF) => {
 };
 
 // ─────────────────────────────────────────────────────────────
-// 1. frontend/src/components/TariffStatusStrip.tsx
+// 1. src/modules/payments/payments.routes.ts — guard в start-trial
 // ─────────────────────────────────────────────────────────────
 {
-  const target = 'frontend/src/components/TariffStatusStrip.tsx';
-  const content = `import { useEffect, useState } from "react";
-import { paymentsApi, type CurrentSubscription } from "../api/payments";
-
-const pluralDays = (n: number) => {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return "день";
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "дня";
-  return "дней";
-};
-
-export default function TariffStatusStrip() {
-  const [sub, setSub] = useState<CurrentSubscription | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    const load = () => {
-      paymentsApi
-        .current()
-        .then((d) => { if (alive) setSub(d); })
-        .catch(() => {});
-    };
-    load();
-    const id = setInterval(load, 60_000);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
-  }, []);
-
-  if (!sub) return null;
-
-  let label = String(sub.tariffId || "free").toLowerCase();
-  let suffix = "";
-
-  if (sub.isTrial || sub.tariffId === "pro") {
-    label = "pro";
-    if (sub.daysLeft !== null && sub.daysLeft !== undefined) {
-      suffix = \`: осталось \${sub.daysLeft} \${pluralDays(sub.daysLeft)}\`;
-    }
-  } else if (sub.tariffId === "business") {
-    label = "business";
-    if (sub.daysLeft !== null && sub.daysLeft !== undefined) {
-      suffix = \`: осталось \${sub.daysLeft} \${pluralDays(sub.daysLeft)}\`;
-    }
+  const target = 'src/modules/payments/payments.routes.ts';
+  if (!fs.existsSync(target)) {
+    console.log('⚠️ ' + target + ' не найден, пропуск');
   } else {
-    label = "free";
-  }
+    let raw = read(target);
+    const had = /\r\n/.test(raw);
+    let s = raw.replace(/\r\n/g, '\n');
+    let changed = false;
 
-  return (
-    <div className="w-full bg-gradient-to-r from-brand-50 via-violet-50 to-brand-50 border-b border-brand-100 text-center text-xs sm:text-sm font-medium text-slate-700 py-1.5 px-4">
-      Текущий тариф <span className="font-bold text-brand-700">{label}</span>{suffix}
-    </div>
-  );
-}
-`;
-  fs.writeFileSync(target, content, 'utf8');
-  console.log('✓ TariffStatusStrip.tsx: создан/обновлён');
-}
+    const oldHandler = [
+      '  app.post("/start-trial", async (req, reply) => {',
+      '    const { orgId } = req.user!;',
+      '    try {',
+      '      const { db } = await import("../../../db/client.js");',
+      '      const { organizations } = await import("../../../db/schema.js");',
+      '      const { eq } = await import("drizzle-orm");',
+      '',
+      '      const trialEndsAt = new Date();',
+      '      trialEndsAt.setDate(trialEndsAt.getDate() + 14);',
+      '',
+      '      await db.update(organizations).set({',
+      '        trialEndsAt,',
+      '        tariffId: "pro",',
+      '      }).where(eq(organizations.id, orgId));',
+      '',
+      '      return { success: true, trialEndsAt };',
+      '    } catch (e: any) {',
+      '      return reply.code(500).send({ error: "Ошибка активации триала" });',
+      '    }',
+      '  });',
+    ].join('\n');
 
-// ─────────────────────────────────────────────────────────────
-// 2. DashboardPage.tsx — плашка только за 3 дня до окончания Pro + фикс ссылки
-// ─────────────────────────────────────────────────────────────
-{
-  const target = 'frontend/src/pages/DashboardPage.tsx';
-  let raw = read(target);
-  const had = /\r\n/.test(raw);
-  let s = raw.replace(/\r\n/g, '\n');
-  let changed = false;
+    const newHandler = [
+      '  app.post("/start-trial", async (req, reply) => {',
+      '    const { orgId } = req.user!;',
+      '    try {',
+      '      const { db } = await import("../../../db/client.js");',
+      '      const { organizations } = await import("../../../db/schema.js");',
+      '      const { eq } = await import("drizzle-orm");',
+      '',
+      '      const [org] = await db',
+      '        .select({ trialEndsAt: organizations.trialEndsAt, tariffExpiresAt: organizations.tariffExpiresAt })',
+      '        .from(organizations)',
+      '        .where(eq(organizations.id, orgId));',
+      '',
+      '      if (!org) {',
+      '        return reply.code(404).send({ error: "Организация не найдена" });',
+      '      }',
+      '',
+      '      // 🛡️ Триал уже использовался (даже если истёк) — запрещаем повторно',
+      '      if (org.trialEndsAt) {',
+      '        return reply.code(409).send({',
+      '          error: "Пробный период уже был использован",',
+      '          code: "TRIAL_ALREADY_USED",',
+      '        });',
+      '      }',
+      '',
+      '      // 🛡️ У организации когда-либо была платная подписка',
+      '      if (org.tariffExpiresAt) {',
+      '        return reply.code(409).send({',
+      '          error: "Пробный период недоступен после платной подписки",',
+      '          code: "TRIAL_NOT_AVAILABLE",',
+      '        });',
+      '      }',
+      '',
+      '      const trialEndsAt = new Date();',
+      '      trialEndsAt.setDate(trialEndsAt.getDate() + 14);',
+      '',
+      '      await db.update(organizations).set({',
+      '        trialEndsAt,',
+      '        tariffId: "pro",',
+      '      }).where(eq(organizations.id, orgId));',
+      '',
+      '      return { success: true, trialEndsAt };',
+      '    } catch (e: any) {',
+      '      return reply.code(500).send({ error: "Ошибка активации триала" });',
+      '    }',
+      '  });',
+    ].join('\n');
 
-  // 2.1 Ссылки на /wallet: чиним литерал ${PROMO_CODE}
-  for (const [from, to] of [
-    ['to="/wallet?promo=${PROMO_CODE}"', 'to={`/wallet?promo=${PROMO_CODE}`}'],
-    ["to='/wallet?promo=${PROMO_CODE}'", 'to={`/wallet?promo=${PROMO_CODE}`}'],
-  ]) {
-    if (s.includes(from)) {
-      s = s.replaceAll(from, to);
+    if (s.includes(oldHandler)) {
+      s = s.replace(oldHandler, newHandler);
       changed = true;
     }
-  }
 
-  // 2.2 Условие показа плашки: только 3 дня до окончания активного Pro
-  const oldCond = `  const trialDaysLeft = subscription?.isTrial ? (subscription.daysLeft ?? 0) : null;
-  const trialExpired = !!subscription && !subscription.isTrial && subscription.tariffId === "free";
-  const showTrialPromoBanner = !isEmployee && !!subscription && (
-    (subscription.isTrial && (subscription.daysLeft ?? 0) <= 3) || trialExpired
-  );`;
-
-  const newCond = `  const isProSubscription = !!subscription && (subscription.isTrial || (subscription.tariffId === "pro" && subscription.isActive));
-  const proDaysLeft = isProSubscription ? (subscription?.daysLeft ?? null) : null;
-  const showTrialPromoBanner = !isEmployee && !!subscription && isProSubscription && proDaysLeft !== null && proDaysLeft >= 0 && proDaysLeft <= 3;`;
-
-  if (s.includes(oldCond)) {
-    s = s.replace(oldCond, newCond);
-    changed = true;
-  } else if (!s.includes('const isProSubscription')) {
-    // fallback по строкам
-    s = s.replace(/const trialDaysLeft = [^\n]+\n/, '  const isProSubscription = !!subscription && (subscription.isTrial || (subscription.tariffId === "pro" && subscription.isActive));\n');
-    s = s.replace(/const trialExpired = [^\n]+\n/, '  const proDaysLeft = isProSubscription ? (subscription?.daysLeft ?? null) : null;\n');
-    s = s.replace(
-      /const showTrialPromoBanner = [\s\S]*?;\n/,
-      'const showTrialPromoBanner = !isEmployee && !!subscription && isProSubscription && proDaysLeft !== null && proDaysLeft >= 0 && proDaysLeft <= 3;\n'
-    );
-    changed = true;
-  }
-
-  // 2.3 Заголовок плашки
-  const oldTitleRegex = /\{trialExpired \? "Пробный период закончился" : `[^`]+`\}/;
-  const newTitle = '{proDaysLeft === 0 ? "Тариф Pro заканчивается сегодня" : `Тариф Pro заканчивается через ${proDaysLeft} ${proDaysLeft === 1 ? "день" : (proDaysLeft ?? 0) < 5 ? "дня" : "дней"}`}';
-
-  if (oldTitleRegex.test(s)) {
-    s = s.replace(oldTitleRegex, newTitle);
-    changed = true;
-  }
-
-  if (changed) {
-    write(target, s, had);
-    console.log('✓ DashboardPage.tsx: плашка Pro за 3 дня + фикс ссылки');
-  } else {
-    console.log('⏭ DashboardPage.tsx: изменений не найдено');
+    if (changed) {
+      write(target, s, had);
+      console.log('✓ payments.routes.ts: guard в start-trial (запрет повторного триала)');
+    } else {
+      console.log('⏭ payments.routes.ts: изменений не найдено (уже применено или формат изменился)');
+    }
   }
 }
 
 // ─────────────────────────────────────────────────────────────
-// 3. NavBar.tsx — TariffStatusStrip + чуть выше
+// 2. src/lib/mailer.service.ts — switch вместо if/else
 // ─────────────────────────────────────────────────────────────
 {
-  const target = 'frontend/src/components/NavBar.tsx';
-  let raw = read(target);
-  const had = /\r\n/.test(raw);
-  let s = raw.replace(/\r\n/g, '\n');
-  let changed = false;
-
-  // 3.1 импорт
-  if (!s.includes('TariffStatusStrip')) {
-    s = s.replace(
-      'import NotificationBell from "./NotificationBell";',
-      'import NotificationBell from "./NotificationBell";\nimport TariffStatusStrip from "./TariffStatusStrip";'
-    );
-    changed = true;
-  }
-
-  // 3.2 вставка после {guestBanner} в обоих branches
-  const insertAfterGuestBanner = /(\{guestBanner\}\s*)(<div className="max-w-7xl[^"]*">)/g;
-  if (!s.includes('<TariffStatusStrip />')) {
-    s = s.replace(
-      insertAfterGuestBanner,
-      '$1{(!isGuest || emailAttached) && !isDemo && <TariffStatusStrip />}\n      $2'
-    );
-    changed = true;
-  }
-
-  // 3.3 чуть увеличиваем высоту (padding)
-  const adminRow = '<div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">';
-  if (s.includes(adminRow)) {
-    s = s.replace(adminRow, '<div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4">');
-    changed = true;
-  }
-  const nonAdminRow = '<div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 sm:py-3 flex items-center justify-between gap-2 sm:gap-4 flex-wrap sm:flex-nowrap">';
-  if (s.includes(nonAdminRow)) {
-    s = s.replace(nonAdminRow, '<div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 sm:py-4 flex items-center justify-between gap-2 sm:gap-4 flex-wrap sm:flex-nowrap">');
-    changed = true;
-  }
-
-  if (changed) {
-    write(target, s, had);
-    console.log('✓ NavBar.tsx: TariffStatusStrip вставлен + высота увеличена');
+  const target = 'src/lib/mailer.service.ts';
+  if (!fs.existsSync(target)) {
+    console.log('⚠️ ' + target + ' не найден, пропуск');
   } else {
-    console.log('⏭ NavBar.tsx: изменений не найдено');
+    let raw = read(target);
+    const had = /\r\n/.test(raw);
+    let s = raw.replace(/\r\n/g, '\n');
+    let changed = false;
+
+    const oldBlock = [
+      '    let subject: string;',
+      '    let lead: string;',
+      '    let kind: string;',
+      '    if (daysLeft === 3) {',
+      '      subject = "Пробный период заканчивается через 3 дня";',
+      '      lead = "Напоминаем, что пробный период для вашей организации заканчивается <b>" + formattedDate + "</b> (через 3 дня).";',
+      '      kind = "trial_3d";',
+      '    } else if (daysLeft === 1) {',
+      '      subject = "Пробный период заканчивается завтра";',
+      '      lead = "Пробный период для вашей организации заканчивается <b>завтра, " + formattedDate + "</b>.";',
+      '      kind = "trial_1d";',
+      '    } else {',
+      '      subject = "Сегодня последний день пробного периода";',
+      '      lead = "Сегодня, <b>" + formattedDate + "</b>, последний день пробного периода для вашей организации.";',
+      '      kind = "trial_0d";',
+      '    }',
+    ].join('\n');
+
+    const newBlock = [
+      '    let subject: string;',
+      '    let lead: string;',
+      '    let kind: string;',
+      '    switch (daysLeft) {',
+      '      case 3:',
+      '        subject = "Пробный период заканчивается через 3 дня";',
+      '        lead = "Напоминаем, что пробный период для вашей организации заканчивается <b>" + formattedDate + "</b> (через 3 дня).";',
+      '        kind = "trial_3d";',
+      '        break;',
+      '      case 1:',
+      '        subject = "Пробный период заканчивается завтра";',
+      '        lead = "Пробный период для вашей организации заканчивается <b>завтра, " + formattedDate + "</b>.";',
+      '        kind = "trial_1d";',
+      '        break;',
+      '      case 0:',
+      '        subject = "Сегодня последний день пробного периода";',
+      '        lead = "Сегодня, <b>" + formattedDate + "</b>, последний день пробного периода для вашей организации.";',
+      '        kind = "trial_0d";',
+      '        break;',
+      '      default:',
+      '        console.warn("⚠️ sendTrialEndingEmail вызван с неожиданным daysLeft=" + daysLeft + " — пропускаем");',
+      '        return false;',
+      '    }',
+    ].join('\n');
+
+    if (s.includes(oldBlock)) {
+      s = s.replace(oldBlock, newBlock);
+      changed = true;
+    }
+
+    if (changed) {
+      write(target, s, had);
+      console.log('✓ mailer.service.ts: switch в sendTrialEndingEmail (default → return false)');
+    } else {
+      console.log('⏭ mailer.service.ts: изменений не найдено');
+    }
   }
 }
 
-console.log('\nГотово. Пересоберите фронтенд (npm run build во frontend).');
+// ─────────────────────────────────────────────────────────────
+// 3. src/lib/trial-reminder.service.ts — guard от лишних писем
+// ─────────────────────────────────────────────────────────────
+{
+  const target = 'src/lib/trial-reminder.service.ts';
+  if (!fs.existsSync(target)) {
+    console.log('⚠️ ' + target + ' не найден, пропуск');
+  } else {
+    let raw = read(target);
+    const had = /\r\n/.test(raw);
+    let s = raw.replace(/\r\n/g, '\n');
+    let changed = false;
+
+    const oldBlock = [
+      '    const trialDateStr = mskDateFmt.format(new Date(org.trialEndsAt));',
+      '    const daysLeft = Math.round((toUtcMs(trialDateStr) - todayMs) / 86400000);',
+      '',
+      '    const phase = PHASES.find((p) => p.days === daysLeft);',
+      '    if (!phase) continue;',
+    ].join('\n');
+
+    const newBlock = [
+      '    const trialDateStr = mskDateFmt.format(new Date(org.trialEndsAt));',
+      '    const daysLeft = Math.round((toUtcMs(trialDateStr) - todayMs) / 86400000);',
+      '',
+      '    // 🛡️ Триал уже прошёл — не шлём',
+      '    if (daysLeft < 0) continue;',
+      '',
+      '    // 🛡️ «0d» — сегодня последний день, но если триал уже истёк по времени — не шлём',
+      '    if (daysLeft === 0 && new Date(org.trialEndsAt).getTime() <= now.getTime()) continue;',
+      '',
+      '    const phase = PHASES.find((p) => p.days === daysLeft);',
+      '    if (!phase) continue;',
+    ].join('\n');
+
+    if (s.includes(oldBlock)) {
+      s = s.replace(oldBlock, newBlock);
+      changed = true;
+    }
+
+    if (changed) {
+      write(target, s, had);
+      console.log('✓ trial-reminder.service.ts: guards от лишних писем');
+    } else {
+      console.log('⏭ trial-reminder.service.ts: изменений не найдено');
+    }
+  }
+}
+
+console.log('\nГотово. Пересоберите бэкенд (npm run build).');

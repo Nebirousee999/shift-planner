@@ -302,18 +302,25 @@ export const mailerService = {
     let subject: string;
     let lead: string;
     let kind: string;
-    if (daysLeft === 3) {
-      subject = "Пробный период заканчивается через 3 дня";
-      lead = "Напоминаем, что пробный период для вашей организации заканчивается <b>" + formattedDate + "</b> (через 3 дня).";
-      kind = "trial_3d";
-    } else if (daysLeft === 1) {
-      subject = "Пробный период заканчивается завтра";
-      lead = "Пробный период для вашей организации заканчивается <b>завтра, " + formattedDate + "</b>.";
-      kind = "trial_1d";
-    } else {
-      subject = "Сегодня последний день пробного периода";
-      lead = "Сегодня, <b>" + formattedDate + "</b>, последний день пробного периода для вашей организации.";
-      kind = "trial_0d";
+    switch (daysLeft) {
+      case 3:
+        subject = "Пробный период заканчивается через 3 дня";
+        lead = "Напоминаем, что пробный период для вашей организации заканчивается <b>" + formattedDate + "</b> (через 3 дня).";
+        kind = "trial_3d";
+        break;
+      case 1:
+        subject = "Пробный период заканчивается завтра";
+        lead = "Пробный период для вашей организации заканчивается <b>завтра, " + formattedDate + "</b>.";
+        kind = "trial_1d";
+        break;
+      case 0:
+        subject = "Сегодня последний день пробного периода";
+        lead = "Сегодня, <b>" + formattedDate + "</b>, последний день пробного периода для вашей организации.";
+        kind = "trial_0d";
+        break;
+      default:
+        console.warn("⚠️ sendTrialEndingEmail вызван с неожиданным daysLeft=" + daysLeft + " — пропускаем");
+        return false;
     }
 
     if (!smtpConfigured()) {

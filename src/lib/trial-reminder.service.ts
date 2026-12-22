@@ -52,6 +52,12 @@ export async function runTrialReminders(options: { ignoreHourWindow?: boolean } 
     const trialDateStr = mskDateFmt.format(new Date(org.trialEndsAt));
     const daysLeft = Math.round((toUtcMs(trialDateStr) - todayMs) / 86400000);
 
+    // 🛡️ Триал уже прошёл — не шлём
+    if (daysLeft < 0) continue;
+
+    // 🛡️ «0d» — сегодня последний день, но если триал уже истёк по времени — не шлём
+    if (daysLeft === 0 && new Date(org.trialEndsAt).getTime() <= now.getTime()) continue;
+
     const phase = PHASES.find((p) => p.days === daysLeft);
     if (!phase) continue;
 
