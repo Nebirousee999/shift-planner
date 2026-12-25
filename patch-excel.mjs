@@ -6,7 +6,7 @@ const FILES = {
   routes: "src/modules/auth/auth.routes.ts",
   page: "frontend/src/pages/CalculatorPage.tsx",
 };
-
+пваввпа
 const PATCHES = [
  {
   "file": "excel",
