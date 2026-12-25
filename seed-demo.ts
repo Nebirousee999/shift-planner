@@ -12,7 +12,7 @@ import { eq, and } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import fs from "node:fs";
 
-// ─── Настройки ─────────────────────────────────────
+// ─── Настройки ─────────────────────────────────────орпапнарпапо
 const ORG_NAME = "Кафе Демо";
 const PASSWORD_LENGTH = 8;
 
