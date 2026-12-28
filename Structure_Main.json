@@ -1,0 +1,616 @@
+{
+  "db": {
+    "migrations": {
+      "meta": {
+        "_journal.json": null,
+        "0000_snapshot.json": null,
+        "0001_snapshot.json": null,
+        "0002_snapshot.json": null,
+        "0003_snapshot.json": null,
+        "0004_snapshot.json": null,
+        "0005_snapshot.json": null,
+        "0006_snapshot.json": null,
+        "0007_snapshot.json": null,
+        "0008_snapshot.json": null,
+        "0009_snapshot.json": null,
+        "0010_snapshot.json": null,
+        "0011_snapshot.json": null,
+        "0012_snapshot.json": null,
+        "0013_snapshot.json": null,
+        "0014_snapshot.json": null,
+        "0015_snapshot.json": null,
+        "0016_snapshot.json": null,
+        "0017_snapshot.json": null,
+        "0018_snapshot.json": null,
+        "0019_snapshot.json": null,
+        "0020_snapshot.json": null,
+        "0021_snapshot.json": null,
+        "0022_snapshot.json": null,
+        "0023_snapshot.json": null,
+        "0024_snapshot.json": null
+      },
+      "0000_striped_namora.sql": null,
+      "0001_sudden_cannonball.sql": null,
+      "0002_nasty_rocket_racer.sql": null,
+      "0003_same_steve_rogers.sql": null,
+      "0004_robust_retro_girl.sql": null,
+      "0005_sleepy_random.sql": null,
+      "0006_lively_siren.sql": null,
+      "0007_lush_shiva.sql": null,
+      "0008_keen_maddog.sql": null,
+      "0009_great_eternity.sql": null,
+      "0010_daily_tusk.sql": null,
+      "0011_simple_mastermind.sql": null,
+      "0012_tough_flatman.sql": null,
+      "0013_cute_jean_grey.sql": null,
+      "0014_add_subscriptions.sql": null,
+      "0014_boring_blade.sql": null,
+      "0015_add_temp_password.sql": null,
+      "0015_icy_purple_man.sql": null,
+      "0016_yummy_nighthawk.sql": null,
+      "0017_smiling_brood.sql": null,
+      "0018_big_blue_shield.sql": null,
+      "0019_left_romulus.sql": null,
+      "0019_max_bot_id.sql": null,
+      "0020_shocking_darkstar.sql": null,
+      "0021_glorious_lake.sql": null,
+      "0021_user_notification_settings.sql": null,
+      "0022_public_stellaris.sql": null,
+      "0022_swap_declined_by.sql": null,
+      "0023_skinny_blur.sql": null,
+      "0023_support_tickets.sql": null,
+      "0024_cheerful_marrow.sql": null,
+      "0024_support_ticket_images.sql": null,
+      "0025_support_chat.sql": null,
+      "0026_fix_support_tickets.sql": null,
+      "0027_support_unread.sql": null,
+      "0028_shift_template_type.sql": null
+    },
+    "check-templates.ts": null,
+    "clear-templates.ts": null,
+    "client.ts": null,
+    "migrate.ts": null,
+    "schema.ts": null
+  },
+  "frontend": {
+    "public": {
+      "blog": {
+        "excel.svg": null,
+        "graphic-2-2.svg": null,
+        "tk-rf.svg": null,
+        "zayavlenie.svg": null
+      },
+      "grafik-12-chasov": {
+        "index.html": null
+      },
+      "grafik-2-2": {
+        "index.html": null
+      },
+      "grafik-2-2-3": {
+        "index.html": null
+      },
+      "grafik-2-dnya-2-nochi": {
+        "index.html": null
+      },
+      "grafik-3-2": {
+        "index.html": null
+      },
+      "grafik-3-3": {
+        "index.html": null
+      },
+      "grafik-4-2": {
+        "index.html": null
+      },
+      "grafik-4-4": {
+        "index.html": null
+      },
+      "grafik-5-2": {
+        "index.html": null
+      },
+      "grafik-5-5": {
+        "index.html": null
+      },
+      "grafik-6-1": {
+        "index.html": null
+      },
+      "grafik-den-noch-otsypnoy-vyhodnoy": {
+        "index.html": null
+      },
+      "grafik-na-2027": {
+        "index.html": null
+      },
+      "grafik-nochnye-2-2": {
+        "index.html": null
+      },
+      "grafik-sutki-cherez-dvoe": {
+        "index.html": null
+      },
+      "grafik-sutki-cherez-sutki": {
+        "index.html": null
+      },
+      "grafik-sutki-cherez-troe": {
+        "index.html": null
+      },
+      "nochnye-smeny": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-2026": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-2027": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-aprel-2026": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-aprel-2027": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-avgust-2026": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-avgust-2027": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-dekabr-2026": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-dekabr-2027": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-fevral-2026": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-fevral-2027": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-iyul-2026": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-iyul-2027": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-iyun-2026": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-iyun-2027": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-mart-2026": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-mart-2027": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-may-2026": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-may-2027": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-noyabr-2026": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-noyabr-2027": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-oktyabr-2026": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-oktyabr-2027": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-sentyabr-2026": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-sentyabr-2027": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-yanvar-2026": {
+        "index.html": null
+      },
+      "norma-rabochego-vremeni-yanvar-2027": {
+        "index.html": null
+      },
+      "404.html": null,
+      "apple-touch-icon.png": null,
+      "favicon.svg": null,
+      "icon-192.png": null,
+      "icon-512.png": null,
+      "icons.svg": null,
+      "max-token-instruction.png": null,
+      "og-cover.png": null,
+      "robots.txt": null,
+      "sitemap.xml": null,
+      "yandex_e28edd7ba92bd2ef.html": null
+    },
+    "scripts": {
+      "prerender.mjs": null,
+      "prerender.mjs.bak": null
+    },
+    "src": {
+      "api": {
+        "admin.ts": null,
+        "analytics.ts": null,
+        "areas.ts": null,
+        "batch.ts": null,
+        "client.ts": null,
+        "client.ts.bak.1794989515481": null,
+        "customTemplates.ts": null,
+        "dashboard.ts": null,
+        "documents.ts": null,
+        "export.ts": null,
+        "guestAdapter.ts": null,
+        "guestAdapter.ts.bak": null,
+        "guestAdapter.ts.bak.1794989515479": null,
+        "history.ts": null,
+        "locations.ts": null,
+        "me.ts": null,
+        "notifications.ts": null,
+        "organization.ts": null,
+        "payments.ts": null,
+        "positions.ts": null,
+        "shiftChangeRequests.ts": null,
+        "shiftTemplates.ts": null,
+        "sickLeaves.ts": null,
+        "support.ts": null,
+        "swaps.ts": null,
+        "timeEntries.ts": null,
+        "timeOff.ts": null,
+        "timesheet.ts": null,
+        "types.ts": null,
+        "users.ts": null,
+        "vacations.ts": null,
+        "weeks.ts": null
+      },
+      "assets": {
+        "hero.png": null,
+        "react.svg": null,
+        "vite.svg": null
+      },
+      "components": {
+        "landing": {
+          "demos": {
+            "AnalyticsDemo.tsx": null,
+            "DashboardDemo.tsx": null,
+            "DocumentsDemo.tsx": null,
+            "NotificationsDemo.tsx": null,
+            "SwapsDemo.tsx": null,
+            "TimesheetDemo.tsx": null,
+            "VacationsDemo.tsx": null,
+            "WeekDemo.tsx": null
+          },
+          "ContactModal.tsx": null,
+          "FAQSection.tsx": null,
+          "FeatureSection.tsx": null,
+          "FeaturesOverview.tsx": null,
+          "FinalCTA.tsx": null,
+          "ForWhom.tsx": null,
+          "HeroSection.tsx": null,
+          "HowItWorks.tsx": null,
+          "LandingFooter.tsx": null,
+          "LandingHeader.tsx": null,
+          "PricingSection.tsx": null,
+          "ProblemSolution.tsx": null,
+          "PublicPageLayout.tsx": null,
+          "SeoLandingBlock.tsx": null,
+          "SocialProof.tsx": null,
+          "TopBar.tsx": null,
+          "TrustBar.tsx": null
+        },
+        "ui": {
+          "LazySection.tsx": null,
+          "Reveal.tsx": null
+        },
+        "AvailableSwapsBanner.tsx": null,
+        "CookieBanner.tsx": null,
+        "CyclePicker.tsx": null,
+        "DialogHost.tsx": null,
+        "DocxPreviewModal.tsx": null,
+        "EmailLogsModal.tsx": null,
+        "GuestRegisterModal.tsx": null,
+        "LocationSwitcher.tsx": null,
+        "NavBar.tsx": null,
+        "NotificationBell.tsx": null,
+        "OnboardingWidget.tsx": null,
+        "PopularSchedules.tsx": null,
+        "ScrollToTop.tsx": null,
+        "ShiftGeneratorModal.tsx": null,
+        "SupportChat.tsx": null,
+        "SupportWidget.tsx": null,
+        "TariffStatusStrip.tsx": null,
+        "TeamSummary.tsx": null,
+        "VacationsGantt.tsx": null
+      },
+      "data": {
+        "blogData.ts": null
+      },
+      "hooks": {
+        "useDragScroll.ts": null,
+        "useGuestMode.ts": null,
+        "useGuestMode.ts.bak.1794989515474": null
+      },
+      "lib": {
+        "colors.ts": null,
+        "dates.ts": null,
+        "demoDocx.ts": null,
+        "demoDocx.ts.bak": null,
+        "guestCta.ts": null,
+        "guestSeed.ts": null,
+        "metrika.ts": null,
+        "nightContinuations.ts": null,
+        "prodCalendar.d.ts": null,
+        "prodCalendar.js": null,
+        "promo.ts": null,
+        "shiftCalc.ts": null,
+        "time.ts": null,
+        "useSeo.ts": null
+      },
+      "pages": {
+        "AboutPage.tsx": null,
+        "AdminDatabasePage.tsx": null,
+        "AdminSupportPage.tsx": null,
+        "AnalyticsPage.tsx": null,
+        "BlogArticlePage.tsx": null,
+        "BlogPage.tsx": null,
+        "CalculatorPage.tsx": null,
+        "ContactsPage.tsx": null,
+        "DashboardPage.tsx": null,
+        "DemoPage.tsx": null,
+        "DocumentsPage.tsx": null,
+        "DocumentsPage.tsx.bak": null,
+        "GuestApp.tsx": null,
+        "GuestApp.tsx.bak.1794989515476": null,
+        "HelpPage.tsx": null,
+        "HistoryPage.tsx": null,
+        "LandingPage.tsx": null,
+        "LandingPage.tsx.bak": null,
+        "LegalPage.tsx": null,
+        "LocationsPage.tsx": null,
+        "LoginPage.tsx": null,
+        "MySchedulePage.tsx": null,
+        "PaymentSuccessPage.tsx": null,
+        "ProfilePage.tsx": null,
+        "SickLeavesPage.tsx": null,
+        "SwapsPage.tsx": null,
+        "TeamPage.tsx": null,
+        "TemplatesPage.tsx": null,
+        "TimePage.tsx": null,
+        "TimesheetPage.tsx": null,
+        "VacationsPage.tsx": null,
+        "WalletPage.tsx": null,
+        "WeekDetailPage.tsx": null,
+        "WeeksPage.tsx": null
+      },
+      "store": {
+        "areas.ts": null,
+        "auth.ts": null,
+        "dialogs.ts": null,
+        "documents.ts": null,
+        "locations.ts": null,
+        "notifications.ts": null,
+        "organization.ts": null,
+        "positions.ts": null,
+        "shiftTemplates.ts": null,
+        "sickLeaves.ts": null,
+        "swaps.ts": null,
+        "timeEntries.ts": null,
+        "timeOff.ts": null,
+        "users.ts": null,
+        "vacations.ts": null,
+        "weeks.ts": null
+      },
+      "App.css": null,
+      "App.tsx": null,
+      "App.tsx.bak.1794989515470": null,
+      "index.css": null,
+      "main.tsx": null
+    },
+    ".dockerignore": null,
+    ".gitignore": null,
+    "Dockerfile": null,
+    "eslint.config.js": null,
+    "index.html": null,
+    "nginx.conf": null,
+    "nginx.conf.bak": null,
+    "package-lock.json": null,
+    "package.json": null,
+    "README.md": null,
+    "tsconfig.app.json": null,
+    "tsconfig.json": null,
+    "tsconfig.node.json": null,
+    "vite.config.ts": null
+  },
+  "routes": {
+    "leads.routes.ts": null
+  },
+  "scripts": {
+    "Convert": {
+      "xlsx2json.mjs": null
+    },
+    "скрипт.txt": null,
+    "add-user-color.ts": null,
+    "check-color.ts": null,
+    "delete-bind.ts": null,
+    "fix-db-column.ts": null,
+    "generate-grafik-pages.mjs": null,
+    "generate-grafik-pages.mjs.bak": null,
+    "migrate-pg.ts": null,
+    "reset-approval-default.ts": null,
+    "seed-location.ts": null,
+    "set-limit.ts": null,
+    "structure.mjs": null,
+    "update-schema.ts": null
+  },
+  "src": {
+    "lib": {
+      "analytics": {
+        "export-excel.ts": null,
+        "export-pdf.ts": null
+      },
+      "documents": {
+        "batch.ts": null,
+        "generators.ts": null,
+        "html-to-docx.ts": null,
+        "templates.ts": null
+      },
+      "export": {
+        "excel.ts": null
+      },
+      "colors.ts": null,
+      "email-log.service.ts": null,
+      "mailer.service.ts": null,
+      "messenger.service.ts": null,
+      "scheduler.ts": null,
+      "time.ts": null,
+      "trial-reminder.service.ts": null,
+      "yookassa.ts": null
+    },
+    "modules": {
+      "admin": {
+        "admin.routes.ts": null
+      },
+      "analytics": {
+        "analytics.routes.ts": null,
+        "analytics.service.ts": null,
+        "overtime.service.ts": null
+      },
+      "areas": {
+        "areas.routes.ts": null,
+        "areas.service.ts": null
+      },
+      "auth": {
+        "auth.routes.ts": null,
+        "auth.service.ts": null
+      },
+      "dashboard": {
+        "dashboard.routes.ts": null,
+        "dashboard.service.ts": null
+      },
+      "demo": {
+        "demo.routes.ts": null
+      },
+      "documents": {
+        "batch.routes.ts": null,
+        "custom-templates.routes.ts": null,
+        "custom-templates.service.ts": null,
+        "documents.routes.ts": null,
+        "documents.service.ts": null
+      },
+      "export": {
+        "export.routes.ts": null
+      },
+      "history": {
+        "history.routes.ts": null,
+        "history.service.ts": null
+      },
+      "locations": {
+        "locations.routes.ts": null,
+        "locations.service.ts": null
+      },
+      "me": {
+        "me.routes.ts": null,
+        "me.service.ts": null
+      },
+      "notifications": {
+        "notifications.routes.ts": null,
+        "notifications.service.ts": null
+      },
+      "organization": {
+        "organization.routes.ts": null,
+        "organization.service.ts": null
+      },
+      "payments": {
+        "payments.routes.ts": null,
+        "payments.service.ts": null
+      },
+      "positions": {
+        "positions.routes.ts": null,
+        "positions.service.ts": null
+      },
+      "schedule-weeks": {
+        "schedule-weeks.routes.ts": null,
+        "schedule-weeks.service.ts": null
+      },
+      "scheduled-shifts": {
+        "scheduled-shifts.routes.ts": null,
+        "scheduled-shifts.service.ts": null
+      },
+      "shift-change-requests": {
+        "shift-change-requests.routes.ts": null,
+        "shift-change-requests.service.ts": null
+      },
+      "shift-templates": {
+        "shift-templates.routes.ts": null,
+        "shift-templates.service.ts": null
+      },
+      "sick-leaves": {
+        "sick-leaves.routes.ts": null,
+        "sick-leaves.service.ts": null
+      },
+      "support": {
+        "support.routes.ts": null
+      },
+      "swaps": {
+        "swaps.routes.ts": null,
+        "swaps.service.ts": null
+      },
+      "time-entries": {
+        "time-entries.routes.ts": null,
+        "time-entries.service.ts": null
+      },
+      "time-off": {
+        "time-off.routes.ts": null,
+        "time-off.service.ts": null
+      },
+      "timesheet": {
+        "timesheet.routes.ts": null,
+        "timesheet.service.ts": null
+      },
+      "users": {
+        "users-excel.service.ts": null,
+        "users.routes.ts": null,
+        "users.service.ts": null
+      },
+      "vacations": {
+        "vacations.routes.ts": null,
+        "vacations.service.ts": null
+      },
+      "webhooks": {
+        "webhooks.routes.ts": null
+      }
+    },
+    "plugins": {
+      "auth.ts": null
+    },
+    "utils": {
+      "email-validator.ts": null
+    },
+    "server.ts": null
+  },
+  ".dockerignore": null,
+  ".env.example": null,
+  ".env.rar": null,
+  ".gitattributes": null,
+  ".gitignore": null,
+  "ключевые.txt": null,
+  "check-user-areas.ts": null,
+  "dedupe-areas.ts": null,
+  "deploy.sh": null,
+  "docker-compose.yml": null,
+  "Dockerfile": null,
+  "drizzle.config.ts": null,
+  "fix-db.ts": null,
+  "fix.sql": null,
+  "package-lock.json": null,
+  "package.json": null,
+  "patch-excel.mjs": null,
+  "patch-history.txt": null,
+  "payment.json": null,
+  "podup.exe": null,
+  "seed-demo.ts": null,
+  "seed-test.ts": null
+}

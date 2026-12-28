@@ -9,7 +9,8 @@
     "db:studio": "drizzle-kit studio",
     "db:reset": "Remove-Item -Recurse -Force pgdata -ErrorAction SilentlyContinue; tsx db/migrate.ts",
     "dev": "tsx watch src/server.ts",
-    "deploy": "bash deploy.sh"
+    "deploy": "bash deploy.sh",
+    "str_pr": "node scripts/structure.mjs"
   },
   "keywords": [],
   "author": "",
